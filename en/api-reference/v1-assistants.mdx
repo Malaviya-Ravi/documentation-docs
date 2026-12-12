@@ -1,0 +1,233 @@
+---
+title: Assistants
+description: List, create, retrieve, and update Talkturo assistants with the public v1 API, including filters, writable settings, and errors.
+---
+
+## Assistant management
+
+Manage workspace assistants with the public API. GET requests require the `assistants:read` scope; POST and PATCH requests require `assistants:write`. Authenticate with a workspace API key in the `Authorization: Bearer` header.
+
+Assistant responses contain the live assistant record with hidden fields removed. The API never returns `webhook_secret`; it returns `webhook_secret_set` instead.
+
+<ResponseField name="webhook_secret_set" field-type="boolean">
+Whether a webhook secret is set for the assistant.
+</ResponseField>
+
+The API also hides `livekit_inbound_trunk_id`, `livekit_outbound_trunk_id`, `livekit_dispatch_rule_id`, `telnyx_fqdn_connection_id`, `telephony_provider_account_id`, `whatsapp_code_call_until`, `is_public_demo`, `public_demo_description`, `public_demo_display_order`, `public_demo_icon`, `created_by`, `updated_by`, `inbound_company_id`, `current_prompt_version_id`, `cost`, `latency`, and `knowledge_base`. Other columns pass through, and undefined values are returned as `null`.
+
+### List assistants
+
+`GET /api/v1/assistants` returns assistants in the workspace, ordered by `created_at` descending, with null timestamps last, then by `id` descending.
+
+<Request tabs="cURL" default-tab="1">
+
+```bash
+curl -X GET "https://app.talkturo.com/api/v1/assistants?search=support&inbound_enabled=true&limit=25" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+<Response tabs="200" default-tab="1">
+
+```json
+{
+  "data": [],
+  "next_cursor": null
+}
+```
+
+</Response>
+
+#### Query parameters
+
+<ParamField query="search" param-type="string">
+Case-insensitive substring filter on the assistant name. The maximum length is 200 characters. An empty string applies no filter.
+</ParamField>
+
+<ParamField query="inbound_enabled" param-type="string" enum="true,false">
+Filter by whether inbound calls are enabled.
+</ParamField>
+
+<ParamField query="outbound_enabled" param-type="string" enum="true,false">
+Filter by whether outbound calls are enabled.
+</ParamField>
+
+<ParamField query="limit" param-type="string">
+Maximum number of assistants to return. The default is 25 and the maximum is 100. The API rounds down numeric values and uses the default for non-numeric values or values below 1.
+</ParamField>
+
+<ParamField query="cursor" param-type="string">
+Opaque cursor returned in `next_cursor` by a previous request.
+</ParamField>
+
+#### Response fields
+
+<ResponseField name="data" field-type="array">
+Assistant records for the current page, with hidden fields removed.
+</ResponseField>
+
+<ResponseField name="next_cursor" field-type="string | null">
+Cursor for the next page, or `null` on the last page.
+</ResponseField>
+
+An invalid filter or cursor returns `400 invalid_request`. A query failure returns `500 internal_error`.
+
+### Create an assistant
+
+`POST /api/v1/assistants` creates an assistant with inbound and outbound calls disabled. The response body is the assistant record with hidden fields removed.
+
+<Request tabs="cURL" default-tab="1">
+
+```bash
+curl -X POST "https://app.talkturo.com/api/v1/assistants" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Idempotency-Key: create-support-assistant-01" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{
+    "name": "Support assistant"
+  }'
+```
+
+</Request>
+
+The response status and location header are:
+
+<Response tabs="201" default-tab="1">
+
+```http
+HTTP/1.1 201 Created
+Location: /api/v1/assistants/9d12c4d8-4cbf-4a20-b8a2-4a3fe1d94b55
+```
+
+</Response>
+
+#### Header parameters
+
+<ParamField header="Idempotency-Key" param-type="string" required="true">
+Key used to identify the request. Use 1 to 100 letters, numbers, colons, underscores, periods, or hyphens. A repeat of a completed request returns the stored response with `Idempotent-Replayed: true`.
+</ParamField>
+
+#### Body parameters
+
+<ParamField body="name" param-type="string" required="true">
+Assistant name. The length must be 1 to 200 characters.
+</ParamField>
+
+<ParamField body="template_id" param-type="string" required="false">
+Template identifier, up to 64 characters. The identifier is stored as the assistant type. If omitted, the type is `custom`.
+</ParamField>
+
+<ParamField body="group_id" param-type="string" required="false">
+UUID of a group in the workspace. If omitted, the workspace default group is used.
+</ParamField>
+
+Invalid body fields or a group outside the workspace return `400 invalid_request`. A missing account returns `404 invalid_request`, and an insert failure returns `500 internal_error`. Idempotency errors are listed below.
+
+### Retrieve an assistant
+
+`GET /api/v1/assistants/{id}` returns a single assistant record with hidden fields removed. The record is the response body and is not wrapped in `data`.
+
+<Request tabs="cURL" default-tab="1">
+
+```bash
+curl -X GET "https://app.talkturo.com/api/v1/assistants/9d12c4d8-4cbf-4a20-b8a2-4a3fe1d94b55" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+The response status is:
+
+<Response tabs="200" default-tab="1">
+
+```http
+HTTP/1.1 200 OK
+```
+
+</Response>
+
+#### Path parameters
+
+<ParamField path="id" param-type="string" required="true">
+UUID of the assistant.
+</ParamField>
+
+An invalid UUID or an assistant outside the workspace returns `404 not_found`.
+
+### Update an assistant
+
+`PATCH /api/v1/assistants/{id}` updates writable assistant settings. The response body is the updated assistant record with hidden fields removed.
+
+<Request tabs="cURL" default-tab="1">
+
+```bash
+curl -X PATCH "https://app.talkturo.com/api/v1/assistants/9d12c4d8-4cbf-4a20-b8a2-4a3fe1d94b55" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{
+    "name": "Customer support assistant"
+  }'
+```
+
+</Request>
+
+The response status is:
+
+<Response tabs="200" default-tab="1">
+
+```http
+HTTP/1.1 200 OK
+```
+
+</Response>
+
+#### Path parameters
+
+<ParamField path="id" param-type="string" required="true">
+UUID of the assistant to update.
+</ParamField>
+
+#### Body parameters
+
+Send a JSON object containing at least one writable assistant setting. The API silently drops `id`, `account_id`, `group_id`, `created_at`, `updated_at`, and all hidden fields listed above. It also removes `accountSlug` from the update.
+
+<Callout kind="alert">
+
+An update does not change `webhook_secret`. A request containing only `webhook_secret` can return `200` without changing the secret.
+
+</Callout>
+
+The API validates `realtime_options`, `transcriptor_options`, and `voice_options` against provider rules when they are present. A change to `system_prompt` records a prompt version.
+
+A non-object body, a body with no writable settings, or invalid provider options returns `400 invalid_request`. An invalid UUID or an assistant outside the workspace returns `404 not_found`. An update failure returns `500 internal_error`.
+
+## Errors
+
+Errors use an `error` object containing `code`, `message`, `request_id`, and `details`. Validation details identify the field and the problem.
+
+| Status | Error code | Condition |
+| --- | --- | --- |
+| 400 | `invalid_request` | A query, body, or setting fails validation. |
+| 400 | `idempotency_key_required` | A POST request has a missing or malformed `Idempotency-Key`. |
+| 401 | `unauthorized` | The Bearer API key is missing, invalid, expired, or switched off. |
+| 403 | `missing_scope` | The API key lacks the required scope. |
+| 404 | `not_found` | The assistant ID is invalid or the assistant is not in the workspace. |
+| 404 | `invalid_request` | The account is not found during assistant creation. |
+| 409 | `idempotency_key_reused` | An idempotency key is reused with a different body. |
+| 409 | `conflict` | A request using the idempotency key is still running. |
+| 429 | `rate_limited` | The hourly request limit is exhausted. The response includes `Retry-After`. |
+| 500 | `internal_error` | The request could not be completed. |
+
+## Endpoint summary
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| GET | `/api/v1/assistants` | List and filter workspace assistants. |
+| POST | `/api/v1/assistants` | Create an assistant. |
+| GET | `/api/v1/assistants/{id}` | Retrieve an assistant. |
+| PATCH | `/api/v1/assistants/{id}` | Update assistant settings. |

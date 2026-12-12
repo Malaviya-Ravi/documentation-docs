@@ -1,0 +1,822 @@
+---
+title: Calls and Scheduled Calls
+description: Place and retrieve calls, access recordings, and schedule or cancel outbound calls with the Talkturo public API.
+---
+
+## Call API
+
+Use the calls API to place outbound calls, retrieve call records, and access recordings. Placing a call requires `calls:create`; reading calls requires `calls:read`.
+
+Authenticate requests with a workspace API key in the `Authorization: Bearer` header. Every POST requires an `Idempotency-Key` of 1 to 100 letters, digits, or the characters `:`, `_`, `.`, and `-`. Replayed requests include an `Idempotent-Replayed` response header.
+
+<Callout kind="alert">
+
+A workspace can have up to 10 live API calls. At the limit, placing another call returns `429 too_many_live_calls`.
+
+</Callout>
+
+## Call endpoints
+
+### Place call
+
+`POST /calls` places an outbound call. Supply `to_number`, `contact_id`, or both.
+
+<Request tabs="cURL">
+
+```bash
+curl -X POST "https://app.talkturo.com/api/v1/calls" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Idempotency-Key: call-2026-01" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{
+    "assistant_id": "9d12c4d8-4cbf-4a20-b8a2-4a3fe1d94b55",
+    "to_number": "+14155550123",
+    "variables": {
+      "company": "Acme"
+    }
+  }'
+```
+
+</Request>
+
+<Response tabs="201,200">
+
+```text
+HTTP/1.1 201 Created
+```
+
+```text
+HTTP/1.1 200 OK
+```
+
+</Response>
+
+A new call returns `201`; a replay returns `200`. The response uses the [call representation](#call-fields). Unknown body fields are rejected.
+
+<ParamField header="Idempotency-Key" param-type="string" required="true">
+
+Unique key for this POST request.
+
+</ParamField>
+
+<ParamField body="assistant_id" param-type="string" required="true">
+
+Assistant UUID.
+
+</ParamField>
+
+<ParamField body="to_number" param-type="string">
+
+Destination number, from 4 to 32 characters. The number must be in E.164 format.
+
+</ParamField>
+
+<ParamField body="contact_id" param-type="string">
+
+Contact UUID.
+
+</ParamField>
+
+<ParamField body="from_number" param-type="string">
+
+From number, from 4 to 32 characters.
+
+</ParamField>
+
+<ParamField body="variables" param-type="object">
+
+Variable values as strings, numbers, or booleans. String values have a maximum of 2000 characters.
+
+</ParamField>
+
+<ParamField body="metadata" param-type="object">
+
+Metadata associated with the call.
+
+</ParamField>
+
+The combined size of `metadata` and `variables` must not exceed 8 KB.
+
+### List calls
+
+`GET /calls` returns calls in the workspace. Use `include=transcript` to include transcripts in list results.
+
+<Request tabs="cURL">
+
+```bash
+curl "https://app.talkturo.com/api/v1/calls?limit=25&include=transcript" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+<Response tabs="200">
+
+```json
+{
+  "data": [],
+  "next_cursor": null
+}
+```
+
+</Response>
+
+<ParamField query="assistant_id" param-type="string">
+
+Filter by assistant UUID.
+
+</ParamField>
+
+<ParamField query="contact_id" param-type="string">
+
+Filter by contact UUID.
+
+</ParamField>
+
+<ParamField query="campaign_id" param-type="string">
+
+Filter by campaign UUID.
+
+</ParamField>
+
+<ParamField query="from" param-type="string">
+
+Filter from a datetime with an offset.
+
+</ParamField>
+
+<ParamField query="to" param-type="string">
+
+Filter to a datetime with an offset.
+
+</ParamField>
+
+<ParamField query="cursor" param-type="string">
+
+Datetime cursor with an offset from a previous `next_cursor`.
+
+</ParamField>
+
+<ParamField query="limit" param-type="integer">
+
+Maximum results to return, from 1 to 100. Defaults to 25.
+
+</ParamField>
+
+<ParamField query="include" param-type="string" enum="transcript">
+
+Set to `transcript` to include transcripts.
+
+</ParamField>
+
+<ResponseField name="data" field-type="array">
+
+Call objects. See [Call fields](#call-fields).
+
+</ResponseField>
+
+<ResponseField name="next_cursor" field-type="string | null">
+
+The last row's creation time in UTC ISO format, or `null` when no next page is available.
+
+</ResponseField>
+
+### Retrieve call
+
+`GET /calls/{id}` returns a call in the workspace, including its transcript.
+
+<Request tabs="cURL">
+
+```bash
+curl "https://app.talkturo.com/api/v1/calls/ab67e80e-4705-47d5-a94d-2c717b214f4c" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+<Response tabs="200">
+
+```text
+HTTP/1.1 200 OK
+```
+
+</Response>
+
+<ParamField path="id" param-type="string" required="true">
+
+Call UUID.
+
+</ParamField>
+
+The response uses the [call representation](#call-fields). If a call record is not yet available, the response uses the request-only form.
+
+### Retrieve recording
+
+`GET /calls/{id}/recording` redirects to a storage link for the recording. Authenticate with a key that has `calls:read`, or use a signed recording link without an API key.
+
+<Request tabs="cURL">
+
+```bash
+curl -L "https://app.talkturo.com/api/v1/calls/ab67e80e-4705-47d5-a94d-2c717b214f4c/recording" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r"
+```
+
+</Request>
+
+<Response tabs="302">
+
+```text
+HTTP/1.1 302 Found
+```
+
+</Response>
+
+The redirect points to a storage link valid for one hour. If a signed link fails and the request also includes an `Authorization` header, the endpoint falls back to API key authentication.
+
+<ParamField path="id" param-type="string" required="true">
+
+Call UUID.
+
+</ParamField>
+
+<ParamField query="expires" param-type="integer">
+
+Expiry time for a signed link, expressed as a positive Unix timestamp in seconds.
+
+</ParamField>
+
+<ParamField query="signature" param-type="string">
+
+Signature for a signed link, expressed as 64 hexadecimal characters.
+
+</ParamField>
+
+Signed links use HMAC-SHA256 over the message `{callId}.{expires}`. The signature is a lowercase hexadecimal digest.
+
+Recording link validity options are:
+
+- `api_key`: an unsigned link that requires API key authentication.
+- `1h`: a signed link valid for one hour.
+- `24h`: a signed link valid for 24 hours.
+- `7d`: a signed link valid for seven days.
+
+The default is `24h`. Signed webhook link expiry is calculated from the event creation time, not the delivery time.
+
+## Scheduled call endpoints
+
+Scheduling and cancelling calls require `calls:create`. Listing scheduled calls requires `calls:read`.
+
+### Schedule call
+
+`POST /scheduled-calls` schedules an outbound call. Supply exactly one of `contact_id` or `to_number`.
+
+<Request tabs="cURL">
+
+```bash
+curl -X POST "https://app.talkturo.com/api/v1/scheduled-calls" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Idempotency-Key: scheduled-call-2028-01" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{
+    "assistant_id": "9d12c4d8-4cbf-4a20-b8a2-4a3fe1d94b55",
+    "to_number": "+14155550123",
+    "run_at": "2028-01-15T10:00:00Z",
+    "note": "Discuss renewal options",
+    "requested_by_contact": true
+  }'
+```
+
+</Request>
+
+<Response tabs="201,200">
+
+```text
+HTTP/1.1 201 Created
+```
+
+```text
+HTTP/1.1 200 OK
+```
+
+</Response>
+
+A new scheduled call returns `201`; an existing one returns `200`. The response uses the [scheduled call representation](#scheduled-call-fields). Unknown body fields are rejected.
+
+<ParamField header="Idempotency-Key" param-type="string" required="true">
+
+Unique key for this POST request.
+
+</ParamField>
+
+<ParamField body="assistant_id" param-type="string" required="true">
+
+Assistant UUID.
+
+</ParamField>
+
+<ParamField body="contact_id" param-type="string">
+
+Contact UUID. Do not supply this field with `to_number`.
+
+</ParamField>
+
+<ParamField body="to_number" param-type="string">
+
+Destination number, from 4 to 32 characters. Do not supply this field with `contact_id`.
+
+</ParamField>
+
+<ParamField body="run_at" param-type="string" required="true">
+
+Scheduled datetime with an offset. The time must not be in the past.
+
+</ParamField>
+
+<ParamField body="note" param-type="string">
+
+Note for the scheduled call.
+
+</ParamField>
+
+<ParamField body="requested_by_contact" param-type="boolean">
+
+Whether the contact requested the call.
+
+</ParamField>
+
+### List scheduled calls
+
+`GET /scheduled-calls` returns scheduled calls in the workspace, ordered by creation time and ID in descending order.
+
+<Request tabs="cURL">
+
+```bash
+curl "https://app.talkturo.com/api/v1/scheduled-calls?status=scheduled&limit=25" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+<Response tabs="200">
+
+```json
+{
+  "data": [],
+  "next_cursor": null
+}
+```
+
+</Response>
+
+<ParamField query="contact_id" param-type="string">
+
+Filter by contact UUID.
+
+</ParamField>
+
+<ParamField query="assistant_id" param-type="string">
+
+Filter by assistant UUID.
+
+</ParamField>
+
+<ParamField query="status" param-type="string" enum="scheduled,retry_wait,dialing,in_call,completed,failed,cancelled,blocked,expired">
+
+Filter by scheduled call status.
+
+</ParamField>
+
+<ParamField query="limit" param-type="integer">
+
+Maximum results to return. Defaults to 25. Values above 100 are capped at 100; non-numeric values and values below 1 use 25.
+
+</ParamField>
+
+<ParamField query="cursor" param-type="string">
+
+Opaque cursor from a previous response.
+
+</ParamField>
+
+<ResponseField name="data" field-type="array">
+
+Scheduled call objects. See [Scheduled call fields](#scheduled-call-fields).
+
+</ResponseField>
+
+<ResponseField name="next_cursor" field-type="string | null">
+
+Cursor for the next page, or `null` when no next page is available. The cursor is a base64url encoding of the creation time and ID.
+
+</ResponseField>
+
+### Cancel scheduled call
+
+`POST /scheduled-calls/{id}/cancel` cancels a scheduled call that has not started. For a call in progress, the endpoint requests cancellation.
+
+<Request tabs="cURL">
+
+```bash
+curl -X POST "https://app.talkturo.com/api/v1/scheduled-calls/7be4934a-5ae5-4898-88b9-8505cf63f9ad/cancel" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Idempotency-Key: scheduled-call-cancel-2028-01" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+<Response tabs="200">
+
+```text
+HTTP/1.1 200 OK
+```
+
+</Response>
+
+<ParamField path="id" param-type="string" required="true">
+
+Scheduled call UUID.
+
+</ParamField>
+
+<ParamField header="Idempotency-Key" param-type="string" required="true">
+
+Unique key for this POST request.
+
+</ParamField>
+
+The response uses the [scheduled call representation](#scheduled-call-fields). If the call is already over and no cancellation was requested, the endpoint returns `409 invalid_state`.
+
+## Call fields
+
+List and retrieve operations return stored call records. A newly placed call, or a retrieved call without a stored call record yet, uses a request-only form with status `queued` or `failed`, direction `outbound`, and most other fields set to `null`.
+
+<ResponseField name="id">
+
+Call ID.
+
+</ResponseField>
+
+<ResponseField name="status">
+
+For stored calls, one of `ringing`, `in_progress`, `completed`, or `failed`. The request-only form uses `queued` or `failed`.
+
+</ResponseField>
+
+<ResponseField name="assistant_id">
+
+Assistant ID.
+
+</ResponseField>
+
+<ResponseField name="contact_id">
+
+Contact ID.
+
+</ResponseField>
+
+<ResponseField name="campaign_id">
+
+Campaign ID.
+
+</ResponseField>
+
+<ResponseField name="direction">
+
+Call direction.
+
+</ResponseField>
+
+<ResponseField name="from_number">
+
+From number.
+
+</ResponseField>
+
+<ResponseField name="to_number">
+
+Destination number.
+
+</ResponseField>
+
+<ResponseField name="created_at">
+
+Call creation time.
+
+</ResponseField>
+
+<ResponseField name="started_at">
+
+Call start time.
+
+</ResponseField>
+
+<ResponseField name="ended_at">
+
+Call end time.
+
+</ResponseField>
+
+<ResponseField name="duration_seconds">
+
+Call duration in seconds.
+
+</ResponseField>
+
+<ResponseField name="answered_by">
+
+One of `human`, `voicemail`, `unknown`, or `null`.
+
+</ResponseField>
+
+<ResponseField name="ended_reason">
+
+Reason the call ended.
+
+</ResponseField>
+
+<ResponseField name="end_cause">
+
+Call end cause.
+
+</ResponseField>
+
+<ResponseField name="end_call_reason">
+
+End-call reason.
+
+</ResponseField>
+
+<ResponseField name="failure_reason">
+
+Call failure reason.
+
+</ResponseField>
+
+<ResponseField name="outcome">
+
+Call outcome.
+
+</ResponseField>
+
+<ResponseField name="summary">
+
+Call summary.
+
+</ResponseField>
+
+<ResponseField name="transcript">
+
+Call transcript. List responses omit this field unless `include=transcript` is supplied.
+
+</ResponseField>
+
+<ResponseField name="recording_url">
+
+Recording endpoint URL.
+
+</ResponseField>
+
+<ResponseField name="analysis">
+
+Call analysis.
+
+</ResponseField>
+
+<ResponseField name="analysis.sentiment">
+
+Call sentiment.
+
+</ResponseField>
+
+<ResponseField name="analysis.success">
+
+Call success analysis.
+
+</ResponseField>
+
+<ResponseField name="analysis.key_points">
+
+Key points from the call.
+
+</ResponseField>
+
+<ResponseField name="analysis.objections">
+
+Objections from the call.
+
+</ResponseField>
+
+<ResponseField name="analysis.questions_asked">
+
+Questions asked during the call.
+
+</ResponseField>
+
+<ResponseField name="analysis.action_items">
+
+Action items from the call.
+
+</ResponseField>
+
+<ResponseField name="callback">
+
+Callback information.
+
+</ResponseField>
+
+<ResponseField name="callback.requested">
+
+Whether a callback was requested.
+
+</ResponseField>
+
+<ResponseField name="callback.scheduled_call_id">
+
+Scheduled callback ID.
+
+</ResponseField>
+
+<ResponseField name="callback.run_at">
+
+Scheduled callback time.
+
+</ResponseField>
+
+<ResponseField name="callback.timezone">
+
+Callback timezone.
+
+</ResponseField>
+
+<ResponseField name="callback.when_words">
+
+Words describing when the callback was requested.
+
+</ResponseField>
+
+<ResponseField name="callback.reason">
+
+Callback reason.
+
+</ResponseField>
+
+<ResponseField name="metadata">
+
+Call metadata.
+
+</ResponseField>
+
+## Scheduled call fields
+
+Scheduled call timestamps use ISO 8601 in UTC.
+
+<ResponseField name="id">
+
+Scheduled call ID.
+
+</ResponseField>
+
+<ResponseField name="assistant_id">
+
+Assistant ID.
+
+</ResponseField>
+
+<ResponseField name="contact_id">
+
+Contact ID.
+
+</ResponseField>
+
+<ResponseField name="status">
+
+Scheduled call status.
+
+</ResponseField>
+
+<ResponseField name="run_at">
+
+Scheduled time.
+
+</ResponseField>
+
+<ResponseField name="next_run_at">
+
+Next run time while the status is `scheduled`, `retry_wait`, `dialing`, or `in_call`. Otherwise `null`.
+
+</ResponseField>
+
+<ResponseField name="note">
+
+Scheduled call note.
+
+</ResponseField>
+
+<ResponseField name="requested_by_contact" field-type="boolean">
+
+Whether the call was requested by the contact.
+
+</ResponseField>
+
+<ResponseField name="planned_by" field-type="string">
+
+One of `api`, `person`, or `assistant`.
+
+</ResponseField>
+
+<ResponseField name="attempts">
+
+Number of attempts.
+
+</ResponseField>
+
+<ResponseField name="max_attempts">
+
+Maximum number of attempts.
+
+</ResponseField>
+
+<ResponseField name="outcome">
+
+Scheduled call outcome.
+
+</ResponseField>
+
+<ResponseField name="call_id">
+
+Associated call ID.
+
+</ResponseField>
+
+<ResponseField name="cancel_requested" field-type="boolean">
+
+Whether cancellation was requested.
+
+</ResponseField>
+
+<ResponseField name="finished_at">
+
+Time the scheduled call finished.
+
+</ResponseField>
+
+<ResponseField name="created_at">
+
+Scheduled call creation time.
+
+</ResponseField>
+
+## Errors
+
+Errors use an `error` object containing `code`, `message`, `request_id`, and `details`. Validation errors include field and problem entries in `details`.
+
+| HTTP status | Error code | When |
+|---|---|---|
+| 400 | `invalid_request` | A request body, filter, cursor, scheduled time, or scheduled destination is invalid. |
+| 400 | `idempotency_key_required` | A POST has a missing or invalid `Idempotency-Key`. |
+| 400 | `invalid_number` | A number for an immediate call is not in E.164 format. |
+| 401 | `unauthorized` | The API key is missing or invalid. |
+| 401 | `link_expired` | A signed recording link has expired. |
+| 401 | `invalid_signature` | A recording link signature is invalid. |
+| 403 | `missing_scope` | The key lacks the required scope. |
+| 403 | `verification_required` | Placing an immediate call requires identity verification. |
+| 404 | `call_not_found` | The call ID is invalid or the call is not in the workspace. |
+| 404 | `contact_not_found` | The contact for an immediate call was not found. |
+| 404 | `assistant_not_found` | The assistant for an immediate call was not found. |
+| 404 | `not_found` | A scheduled call, assistant, or contact was not found in the workspace. |
+| 404 | `recording_not_found` | The recording was not found. |
+| 409 | `idempotency_key_reused` | The idempotency key was used for another request. |
+| 409 | `idempotency_conflict` | An immediate call used the same idempotency key with a different body. |
+| 409 | `conflict` | The first request with the idempotency key is still running. |
+| 409 | `invalid_state` | A scheduled call cannot be scheduled or cancelled in its current state. |
+| 422 | `verification_required` | Scheduling a call requires identity verification. |
+| 422 | `contact_has_no_phone` | The contact for an immediate call has no phone number. |
+| 422 | `contact_blocked` | The contact for an immediate call is blocked from calling. |
+| 422 | `contact_deferred` | Calling the contact is deferred. The error includes `until`. |
+| 422 | `assistant_is_voicemail_only` | The assistant for an immediate call is voicemail-only. |
+| 402 | `insufficient_credits` | The dialer requires additional credits. |
+| 429 | `rate_limited` | The key has exhausted its hourly request allowance. The response includes `Retry-After`. |
+| 429 | `too_many_live_calls` | The workspace has reached its limit of 10 live API calls. |
+| 500 | `internal_error` | An internal failure prevented the request, or recording links are not configured. |
+| 502 | `dial_failed` | The immediate call could not be dialed. |
+| 503 | `recording_unavailable` | The recording is unavailable. |
+
+A dialer refusal can also return the dialer's HTTP status with code `assistant_not_ready`.
+
+## Endpoint summary
+
+| Method | Path | Scope | Success |
+|---|---|---|---|
+| POST | `/calls` | `calls:create` | 201, 200 on replay |
+| GET | `/calls` | `calls:read` | 200 |
+| GET | `/calls/{id}` | `calls:read` | 200 |
+| GET | `/calls/{id}/recording` | `calls:read` or signed link | 302 |
+| POST | `/scheduled-calls` | `calls:create` | 201, 200 if existing |
+| GET | `/scheduled-calls` | `calls:read` | 200 |
+| POST | `/scheduled-calls/{id}/cancel` | `calls:create` | 200 |

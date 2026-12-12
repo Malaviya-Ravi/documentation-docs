@@ -405,6 +405,44 @@
                 ]
               },
               {
+                "group": "Public API (v1)",
+                "icon": "plug",
+                "pages": [
+                  {
+                    "title": "Public API Overview",
+                    "path": "en/api-reference/v1-overview"
+                  },
+                  {
+                    "title": "Assistants",
+                    "path": "en/api-reference/v1-assistants"
+                  },
+                  {
+                    "title": "Contacts and Groups",
+                    "path": "en/api-reference/v1-contacts-and-groups"
+                  },
+                  {
+                    "title": "Campaigns",
+                    "path": "en/api-reference/v1-campaigns"
+                  },
+                  {
+                    "title": "Calls and Scheduled Calls",
+                    "path": "en/api-reference/v1-calls"
+                  },
+                  {
+                    "title": "Messages and Templates",
+                    "path": "en/api-reference/v1-messages-and-templates"
+                  },
+                  {
+                    "title": "Models and Voices",
+                    "path": "en/api-reference/v1-catalog"
+                  },
+                  {
+                    "title": "Plans",
+                    "path": "en/api-reference/v1-plans"
+                  }
+                ]
+              },
+              {
                 "group": "OpenAPI",
                 "icon": "terminal",
                 "openapi": "en/api-reference/openapi.yaml",
@@ -856,6 +894,44 @@
                     "title": "CRM-Intelligence",
                     "path": "de/api-reference/crm-intelligence",
                     "icon": "lightbulb"
+                  }
+                ]
+              },
+              {
+                "group": "Public API (v1)",
+                "icon": "plug",
+                "pages": [
+                  {
+                    "title": "Öffentliche API – Übersicht",
+                    "path": "de/api-reference/v1-overview"
+                  },
+                  {
+                    "title": "Assistenten",
+                    "path": "de/api-reference/v1-assistants"
+                  },
+                  {
+                    "title": "Kontakte und Gruppen",
+                    "path": "de/api-reference/v1-contacts-and-groups"
+                  },
+                  {
+                    "title": "Kampagnen",
+                    "path": "de/api-reference/v1-campaigns"
+                  },
+                  {
+                    "title": "Anrufe und geplante Anrufe",
+                    "path": "de/api-reference/v1-calls"
+                  },
+                  {
+                    "title": "Nachrichten und Vorlagen",
+                    "path": "de/api-reference/v1-messages-and-templates"
+                  },
+                  {
+                    "title": "Modelle und Stimmen",
+                    "path": "de/api-reference/v1-catalog"
+                  },
+                  {
+                    "title": "Tarife",
+                    "path": "de/api-reference/v1-plans"
                   }
                 ]
               },

@@ -1,0 +1,822 @@
+---
+title: Anrufe und geplante Anrufe
+description: Tätigen und rufen Sie Anrufe ab, greifen Sie auf Aufzeichnungen zu und planen oder stornieren Sie ausgehende Anrufe mit der öffentlichen Talkturo-API.
+---
+
+## Anruf-API
+
+Mit der Anruf-API tätigen Sie ausgehende Anrufe, rufen Anrufdatensätze ab und greifen auf Aufzeichnungen zu. Das Tätigen eines Anrufs erfordert `calls:create`; das Lesen von Anrufen erfordert `calls:read`.
+
+Authentifizieren Sie Anfragen mit einem Workspace-API-Schlüssel im Header `Authorization: Bearer`. Jede POST-Anfrage erfordert einen `Idempotency-Key` mit 1 bis 100 Buchstaben, Ziffern oder den Zeichen `:`, `_`, `.` und `-`. Wiederholte Anfragen enthalten den Antwort-Header `Idempotent-Replayed`.
+
+<Callout kind="alert">
+
+Ein Workspace kann bis zu 10 laufende API-Anrufe haben. Ist das Limit erreicht, gibt ein weiterer Anruf `429 too_many_live_calls` zurück.
+
+</Callout>
+
+## Anruf-Endpunkte
+
+### Anruf tätigen
+
+`POST /calls` tätigt einen ausgehenden Anruf. Übergeben Sie `to_number`, `contact_id` oder beide Felder.
+
+<Request tabs="cURL">
+
+```bash
+curl -X POST "https://app.talkturo.com/api/v1/calls" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Idempotency-Key: call-2026-01" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{
+    "assistant_id": "9d12c4d8-4cbf-4a20-b8a2-4a3fe1d94b55",
+    "to_number": "+14155550123",
+    "variables": {
+      "company": "Acme"
+    }
+  }'
+```
+
+</Request>
+
+<Response tabs="201,200">
+
+```text
+HTTP/1.1 201 Created
+```
+
+```text
+HTTP/1.1 200 OK
+```
+
+</Response>
+
+Ein neuer Anruf gibt `201` zurück, eine wiederholte Anfrage `200`. Die Antwort verwendet die [Anrufdarstellung](#anruffelder). Unbekannte Body-Felder werden abgelehnt.
+
+<ParamField header="Idempotency-Key" param-type="string" required="true">
+
+Eindeutiger Schlüssel für diese POST-Anfrage.
+
+</ParamField>
+
+<ParamField body="assistant_id" param-type="string" required="true">
+
+UUID des Assistenten.
+
+</ParamField>
+
+<ParamField body="to_number" param-type="string">
+
+Zielnummer mit 4 bis 32 Zeichen. Die Nummer muss im E.164-Format vorliegen.
+
+</ParamField>
+
+<ParamField body="contact_id" param-type="string">
+
+UUID des Kontakts.
+
+</ParamField>
+
+<ParamField body="from_number" param-type="string">
+
+Absendernummer mit 4 bis 32 Zeichen.
+
+</ParamField>
+
+<ParamField body="variables" param-type="object">
+
+Variablenwerte als Zeichenfolgen, Zahlen oder boolesche Werte. Zeichenfolgen haben höchstens 2000 Zeichen.
+
+</ParamField>
+
+<ParamField body="metadata" param-type="object">
+
+Metadaten des Anrufs.
+
+</ParamField>
+
+Die Gesamtgröße von `metadata` und `variables` darf 8 KB nicht überschreiten.
+
+### Anrufe auflisten
+
+`GET /calls` gibt Anrufe im Workspace zurück. Verwenden Sie `include=transcript`, um Transkripte in die Listenergebnisse aufzunehmen.
+
+<Request tabs="cURL">
+
+```bash
+curl "https://app.talkturo.com/api/v1/calls?limit=25&include=transcript" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+<Response tabs="200">
+
+```json
+{
+  "data": [],
+  "next_cursor": null
+}
+```
+
+</Response>
+
+<ParamField query="assistant_id" param-type="string">
+
+Filtert nach der UUID des Assistenten.
+
+</ParamField>
+
+<ParamField query="contact_id" param-type="string">
+
+Filtert nach der UUID des Kontakts.
+
+</ParamField>
+
+<ParamField query="campaign_id" param-type="string">
+
+Filtert nach der UUID der Kampagne.
+
+</ParamField>
+
+<ParamField query="from" param-type="string">
+
+Filtert ab einem Datetime-Wert mit Offset.
+
+</ParamField>
+
+<ParamField query="to" param-type="string">
+
+Filtert bis zu einem Datetime-Wert mit Offset.
+
+</ParamField>
+
+<ParamField query="cursor" param-type="string">
+
+Datetime-Cursor mit Offset aus einem vorherigen `next_cursor`.
+
+</ParamField>
+
+<ParamField query="limit" param-type="integer">
+
+Maximale Anzahl der Ergebnisse, von 1 bis 100. Der Standardwert ist 25.
+
+</ParamField>
+
+<ParamField query="include" param-type="string" enum="transcript">
+
+Setzen Sie den Wert auf `transcript`, um Transkripte aufzunehmen.
+
+</ParamField>
+
+<ResponseField name="data" field-type="array">
+
+Anrufobjekte. Siehe [Anruffelder](#anruffelder).
+
+</ResponseField>
+
+<ResponseField name="next_cursor" field-type="string | null">
+
+Erstellungszeitpunkt der letzten Zeile im UTC-ISO-Format oder `null`, wenn keine nächste Seite verfügbar ist.
+
+</ResponseField>
+
+### Anruf abrufen
+
+`GET /calls/{id}` gibt einen Anruf im Workspace einschließlich seines Transkripts zurück.
+
+<Request tabs="cURL">
+
+```bash
+curl "https://app.talkturo.com/api/v1/calls/ab67e80e-4705-47d5-a94d-2c717b214f4c" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+<Response tabs="200">
+
+```text
+HTTP/1.1 200 OK
+```
+
+</Response>
+
+<ParamField path="id" param-type="string" required="true">
+
+UUID des Anrufs.
+
+</ParamField>
+
+Die Antwort verwendet die [Anrufdarstellung](#anruffelder). Wenn noch kein Anrufdatensatz verfügbar ist, verwendet die Antwort die Darstellung der Anrufanfrage.
+
+### Aufzeichnung abrufen
+
+`GET /calls/{id}/recording` leitet zu einem Speicherlink für die Aufzeichnung weiter. Authentifizieren Sie sich mit einem Schlüssel mit `calls:read` oder verwenden Sie einen signierten Aufzeichnungslink ohne API-Schlüssel.
+
+<Request tabs="cURL">
+
+```bash
+curl -L "https://app.talkturo.com/api/v1/calls/ab67e80e-4705-47d5-a94d-2c717b214f4c/recording" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r"
+```
+
+</Request>
+
+<Response tabs="302">
+
+```text
+HTTP/1.1 302 Found
+```
+
+</Response>
+
+Die Weiterleitung verweist auf einen Speicherlink, der eine Stunde lang gültig ist. Wenn ein signierter Link fehlschlägt und die Anfrage auch einen `Authorization`-Header enthält, verwendet der Endpunkt ersatzweise die API-Schlüssel-Authentifizierung.
+
+<ParamField path="id" param-type="string" required="true">
+
+UUID des Anrufs.
+
+</ParamField>
+
+<ParamField query="expires" param-type="integer">
+
+Ablaufzeit eines signierten Links als positiver Unix-Zeitstempel in Sekunden.
+
+</ParamField>
+
+<ParamField query="signature" param-type="string">
+
+Signatur eines signierten Links als 64 hexadezimale Zeichen.
+
+</ParamField>
+
+Signierte Links verwenden HMAC-SHA256 über die Nachricht `{callId}.{expires}`. Die Signatur ist ein hexadezimaler Digest in Kleinbuchstaben.
+
+Für die Gültigkeit von Aufzeichnungslinks stehen folgende Optionen zur Verfügung:
+
+- `api_key`: Ein unsignierter Link, der API-Schlüssel-Authentifizierung erfordert.
+- `1h`: Ein signierter Link, der eine Stunde lang gültig ist.
+- `24h`: Ein signierter Link, der 24 Stunden lang gültig ist.
+- `7d`: Ein signierter Link, der sieben Tage lang gültig ist.
+
+Der Standardwert ist `24h`. Die Ablaufzeit eines signierten Webhook-Links wird ab dem Erstellungszeitpunkt des Ereignisses berechnet, nicht ab dem Zustellzeitpunkt.
+
+## Endpunkte für geplante Anrufe
+
+Das Planen und Stornieren von Anrufen erfordert `calls:create`. Das Auflisten geplanter Anrufe erfordert `calls:read`.
+
+### Anruf planen
+
+`POST /scheduled-calls` plant einen ausgehenden Anruf. Übergeben Sie genau eines der Felder `contact_id` oder `to_number`.
+
+<Request tabs="cURL">
+
+```bash
+curl -X POST "https://app.talkturo.com/api/v1/scheduled-calls" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Idempotency-Key: scheduled-call-2028-01" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{
+    "assistant_id": "9d12c4d8-4cbf-4a20-b8a2-4a3fe1d94b55",
+    "to_number": "+14155550123",
+    "run_at": "2028-01-15T10:00:00Z",
+    "note": "Discuss renewal options",
+    "requested_by_contact": true
+  }'
+```
+
+</Request>
+
+<Response tabs="201,200">
+
+```text
+HTTP/1.1 201 Created
+```
+
+```text
+HTTP/1.1 200 OK
+```
+
+</Response>
+
+Ein neuer geplanter Anruf gibt `201` zurück, ein bereits bestehender `200`. Die Antwort verwendet die [Darstellung des geplanten Anrufs](#felder-geplanter-anrufe). Unbekannte Body-Felder werden abgelehnt.
+
+<ParamField header="Idempotency-Key" param-type="string" required="true">
+
+Eindeutiger Schlüssel für diese POST-Anfrage.
+
+</ParamField>
+
+<ParamField body="assistant_id" param-type="string" required="true">
+
+UUID des Assistenten.
+
+</ParamField>
+
+<ParamField body="contact_id" param-type="string">
+
+UUID des Kontakts. Übergeben Sie dieses Feld nicht zusammen mit `to_number`.
+
+</ParamField>
+
+<ParamField body="to_number" param-type="string">
+
+Zielnummer mit 4 bis 32 Zeichen. Übergeben Sie dieses Feld nicht zusammen mit `contact_id`.
+
+</ParamField>
+
+<ParamField body="run_at" param-type="string" required="true">
+
+Geplanter Datetime-Wert mit Offset. Der Zeitpunkt darf nicht in der Vergangenheit liegen.
+
+</ParamField>
+
+<ParamField body="note" param-type="string">
+
+Notiz zum geplanten Anruf.
+
+</ParamField>
+
+<ParamField body="requested_by_contact" param-type="boolean">
+
+Gibt an, ob der Kontakt den Anruf angefordert hat.
+
+</ParamField>
+
+### Geplante Anrufe auflisten
+
+`GET /scheduled-calls` gibt geplante Anrufe im Workspace zurück, absteigend nach Erstellungszeit und ID sortiert.
+
+<Request tabs="cURL">
+
+```bash
+curl "https://app.talkturo.com/api/v1/scheduled-calls?status=scheduled&limit=25" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+<Response tabs="200">
+
+```json
+{
+  "data": [],
+  "next_cursor": null
+}
+```
+
+</Response>
+
+<ParamField query="contact_id" param-type="string">
+
+Filtert nach der UUID des Kontakts.
+
+</ParamField>
+
+<ParamField query="assistant_id" param-type="string">
+
+Filtert nach der UUID des Assistenten.
+
+</ParamField>
+
+<ParamField query="status" param-type="string" enum="scheduled,retry_wait,dialing,in_call,completed,failed,cancelled,blocked,expired">
+
+Filtert nach dem Status des geplanten Anrufs.
+
+</ParamField>
+
+<ParamField query="limit" param-type="integer">
+
+Maximale Anzahl der Ergebnisse. Der Standardwert ist 25. Werte über 100 werden auf 100 begrenzt; für nicht numerische Werte und Werte unter 1 wird 25 verwendet.
+
+</ParamField>
+
+<ParamField query="cursor" param-type="string">
+
+Opaker Cursor aus einer vorherigen Antwort.
+
+</ParamField>
+
+<ResponseField name="data" field-type="array">
+
+Objekte geplanter Anrufe. Siehe [Felder geplanter Anrufe](#felder-geplanter-anrufe).
+
+</ResponseField>
+
+<ResponseField name="next_cursor" field-type="string | null">
+
+Cursor für die nächste Seite oder `null`, wenn keine nächste Seite verfügbar ist. Der Cursor ist eine Base64url-Kodierung von Erstellungszeitpunkt und ID.
+
+</ResponseField>
+
+### Geplanten Anruf stornieren
+
+`POST /scheduled-calls/{id}/cancel` storniert einen geplanten Anruf, der noch nicht begonnen hat. Bei einem laufenden Anruf fordert der Endpunkt die Stornierung an.
+
+<Request tabs="cURL">
+
+```bash
+curl -X POST "https://app.talkturo.com/api/v1/scheduled-calls/7be4934a-5ae5-4898-88b9-8505cf63f9ad/cancel" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Idempotency-Key: scheduled-call-cancel-2028-01" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+<Response tabs="200">
+
+```text
+HTTP/1.1 200 OK
+```
+
+</Response>
+
+<ParamField path="id" param-type="string" required="true">
+
+UUID des geplanten Anrufs.
+
+</ParamField>
+
+<ParamField header="Idempotency-Key" param-type="string" required="true">
+
+Eindeutiger Schlüssel für diese POST-Anfrage.
+
+</ParamField>
+
+Die Antwort verwendet die [Darstellung des geplanten Anrufs](#felder-geplanter-anrufe). Wenn der Anruf bereits beendet ist und keine Stornierung angefordert wurde, gibt der Endpunkt `409 invalid_state` zurück.
+
+## Anruffelder
+
+Listen- und Abrufvorgänge geben gespeicherte Anrufdatensätze zurück. Ein neu getätigter Anruf oder ein abgerufener Anruf ohne gespeicherten Anrufdatensatz verwendet die Darstellung der Anrufanfrage mit dem Status `queued` oder `failed`, der Richtung `outbound` und `null` für die meisten übrigen Felder.
+
+<ResponseField name="id">
+
+Anruf-ID.
+
+</ResponseField>
+
+<ResponseField name="status">
+
+Bei gespeicherten Anrufen einer der Werte `ringing`, `in_progress`, `completed` oder `failed`. Die Darstellung der Anrufanfrage verwendet `queued` oder `failed`.
+
+</ResponseField>
+
+<ResponseField name="assistant_id">
+
+ID des Assistenten.
+
+</ResponseField>
+
+<ResponseField name="contact_id">
+
+Kontakt-ID.
+
+</ResponseField>
+
+<ResponseField name="campaign_id">
+
+Kampagnen-ID.
+
+</ResponseField>
+
+<ResponseField name="direction">
+
+Anrufrichtung.
+
+</ResponseField>
+
+<ResponseField name="from_number">
+
+Absendernummer.
+
+</ResponseField>
+
+<ResponseField name="to_number">
+
+Zielnummer.
+
+</ResponseField>
+
+<ResponseField name="created_at">
+
+Erstellungszeitpunkt des Anrufs.
+
+</ResponseField>
+
+<ResponseField name="started_at">
+
+Startzeitpunkt des Anrufs.
+
+</ResponseField>
+
+<ResponseField name="ended_at">
+
+Endzeitpunkt des Anrufs.
+
+</ResponseField>
+
+<ResponseField name="duration_seconds">
+
+Anrufdauer in Sekunden.
+
+</ResponseField>
+
+<ResponseField name="answered_by">
+
+Einer der Werte `human`, `voicemail`, `unknown` oder `null`.
+
+</ResponseField>
+
+<ResponseField name="ended_reason">
+
+Grund für das Ende des Anrufs.
+
+</ResponseField>
+
+<ResponseField name="end_cause">
+
+Ursache für das Ende des Anrufs.
+
+</ResponseField>
+
+<ResponseField name="end_call_reason">
+
+Grund für die Beendigung des Anrufs.
+
+</ResponseField>
+
+<ResponseField name="failure_reason">
+
+Grund für das Fehlschlagen des Anrufs.
+
+</ResponseField>
+
+<ResponseField name="outcome">
+
+Ergebnis des Anrufs.
+
+</ResponseField>
+
+<ResponseField name="summary">
+
+Zusammenfassung des Anrufs.
+
+</ResponseField>
+
+<ResponseField name="transcript">
+
+Anruftranskript. Listenantworten lassen dieses Feld weg, sofern `include=transcript` nicht übergeben wird.
+
+</ResponseField>
+
+<ResponseField name="recording_url">
+
+URL des Aufzeichnungsendpunkts.
+
+</ResponseField>
+
+<ResponseField name="analysis">
+
+Anrufanalyse.
+
+</ResponseField>
+
+<ResponseField name="analysis.sentiment">
+
+Stimmung des Anrufs.
+
+</ResponseField>
+
+<ResponseField name="analysis.success">
+
+Erfolgsanalyse des Anrufs.
+
+</ResponseField>
+
+<ResponseField name="analysis.key_points">
+
+Kernpunkte des Anrufs.
+
+</ResponseField>
+
+<ResponseField name="analysis.objections">
+
+Einwände aus dem Anruf.
+
+</ResponseField>
+
+<ResponseField name="analysis.questions_asked">
+
+Während des Anrufs gestellte Fragen.
+
+</ResponseField>
+
+<ResponseField name="analysis.action_items">
+
+Aus dem Anruf resultierende Aufgaben.
+
+</ResponseField>
+
+<ResponseField name="callback">
+
+Informationen zum Rückruf.
+
+</ResponseField>
+
+<ResponseField name="callback.requested">
+
+Gibt an, ob ein Rückruf angefordert wurde.
+
+</ResponseField>
+
+<ResponseField name="callback.scheduled_call_id">
+
+ID des geplanten Rückrufs.
+
+</ResponseField>
+
+<ResponseField name="callback.run_at">
+
+Geplanter Zeitpunkt des Rückrufs.
+
+</ResponseField>
+
+<ResponseField name="callback.timezone">
+
+Zeitzone des Rückrufs.
+
+</ResponseField>
+
+<ResponseField name="callback.when_words">
+
+Wortlaut zur gewünschten Zeit des Rückrufs.
+
+</ResponseField>
+
+<ResponseField name="callback.reason">
+
+Grund für den Rückruf.
+
+</ResponseField>
+
+<ResponseField name="metadata">
+
+Metadaten des Anrufs.
+
+</ResponseField>
+
+## Felder geplanter Anrufe
+
+Zeitstempel geplanter Anrufe verwenden ISO 8601 in UTC.
+
+<ResponseField name="id">
+
+ID des geplanten Anrufs.
+
+</ResponseField>
+
+<ResponseField name="assistant_id">
+
+ID des Assistenten.
+
+</ResponseField>
+
+<ResponseField name="contact_id">
+
+Kontakt-ID.
+
+</ResponseField>
+
+<ResponseField name="status">
+
+Status des geplanten Anrufs.
+
+</ResponseField>
+
+<ResponseField name="run_at">
+
+Geplanter Zeitpunkt.
+
+</ResponseField>
+
+<ResponseField name="next_run_at">
+
+Nächster Ausführungszeitpunkt, solange der Status `scheduled`, `retry_wait`, `dialing` oder `in_call` ist. Andernfalls `null`.
+
+</ResponseField>
+
+<ResponseField name="note">
+
+Notiz zum geplanten Anruf.
+
+</ResponseField>
+
+<ResponseField name="requested_by_contact" field-type="boolean">
+
+Gibt an, ob der Kontakt den Anruf angefordert hat.
+
+</ResponseField>
+
+<ResponseField name="planned_by" field-type="string">
+
+Einer der Werte `api`, `person` oder `assistant`.
+
+</ResponseField>
+
+<ResponseField name="attempts">
+
+Anzahl der Versuche.
+
+</ResponseField>
+
+<ResponseField name="max_attempts">
+
+Maximale Anzahl der Versuche.
+
+</ResponseField>
+
+<ResponseField name="outcome">
+
+Ergebnis des geplanten Anrufs.
+
+</ResponseField>
+
+<ResponseField name="call_id">
+
+Zugeordnete Anruf-ID.
+
+</ResponseField>
+
+<ResponseField name="cancel_requested" field-type="boolean">
+
+Gibt an, ob eine Stornierung angefordert wurde.
+
+</ResponseField>
+
+<ResponseField name="finished_at">
+
+Zeitpunkt, zu dem der geplante Anruf beendet wurde.
+
+</ResponseField>
+
+<ResponseField name="created_at">
+
+Erstellungszeitpunkt des geplanten Anrufs.
+
+</ResponseField>
+
+## Fehler
+
+Fehler verwenden ein `error`-Objekt mit `code`, `message`, `request_id` und `details`. Validierungsfehler enthalten in `details` Einträge mit Feld und Problem.
+
+| HTTP-Status | Fehlercode | Wann |
+|---|---|---|
+| 400 | `invalid_request` | Ein Anfrage-Body, Filter, Cursor, geplanter Zeitpunkt oder ein geplantes Anrufziel ist ungültig. |
+| 400 | `idempotency_key_required` | Bei einer POST-Anfrage fehlt der `Idempotency-Key` oder ist ungültig. |
+| 400 | `invalid_number` | Eine Nummer für einen sofortigen Anruf liegt nicht im E.164-Format vor. |
+| 401 | `unauthorized` | Der API-Schlüssel fehlt oder ist ungültig. |
+| 401 | `link_expired` | Ein signierter Aufzeichnungslink ist abgelaufen. |
+| 401 | `invalid_signature` | Die Signatur eines Aufzeichnungslinks ist ungültig. |
+| 403 | `missing_scope` | Dem Schlüssel fehlt der erforderliche Scope. |
+| 403 | `verification_required` | Das Tätigen eines sofortigen Anrufs erfordert eine Identitätsprüfung. |
+| 404 | `call_not_found` | Die Anruf-ID ist ungültig oder der Anruf befindet sich nicht im Workspace. |
+| 404 | `contact_not_found` | Der Kontakt für einen sofortigen Anruf wurde nicht gefunden. |
+| 404 | `assistant_not_found` | Der Assistent für einen sofortigen Anruf wurde nicht gefunden. |
+| 404 | `not_found` | Ein geplanter Anruf, Assistent oder Kontakt wurde im Workspace nicht gefunden. |
+| 404 | `recording_not_found` | Die Aufzeichnung wurde nicht gefunden. |
+| 409 | `idempotency_key_reused` | Der Idempotenzschlüssel wurde für eine andere Anfrage verwendet. |
+| 409 | `idempotency_conflict` | Ein sofortiger Anruf hat denselben Idempotenzschlüssel mit einem anderen Body verwendet. |
+| 409 | `conflict` | Die erste Anfrage mit dem Idempotenzschlüssel läuft noch. |
+| 409 | `invalid_state` | Ein geplanter Anruf kann in seinem aktuellen Status nicht geplant oder storniert werden. |
+| 422 | `verification_required` | Das Planen eines Anrufs erfordert eine Identitätsprüfung. |
+| 422 | `contact_has_no_phone` | Der Kontakt für einen sofortigen Anruf hat keine Telefonnummer. |
+| 422 | `contact_blocked` | Für den Kontakt eines sofortigen Anrufs besteht eine Anrufsperre. |
+| 422 | `contact_deferred` | Der Anruf beim Kontakt ist aufgeschoben. Der Fehler enthält `until`. |
+| 422 | `assistant_is_voicemail_only` | Der Assistent für einen sofortigen Anruf ist nur für Voicemail vorgesehen. |
+| 402 | `insufficient_credits` | Der Dialer benötigt zusätzliches Guthaben. |
+| 429 | `rate_limited` | Das stündliche Anfragelimit des Schlüssels ist ausgeschöpft. Die Antwort enthält `Retry-After`. |
+| 429 | `too_many_live_calls` | Der Workspace hat sein Limit von 10 laufenden API-Anrufen erreicht. |
+| 500 | `internal_error` | Ein interner Fehler hat die Anfrage verhindert oder Aufzeichnungslinks sind nicht konfiguriert. |
+| 502 | `dial_failed` | Der sofortige Anruf konnte nicht gewählt werden. |
+| 503 | `recording_unavailable` | Die Aufzeichnung ist nicht verfügbar. |
+
+Eine Ablehnung durch den Dialer kann auch den HTTP-Status des Dialers mit dem Code `assistant_not_ready` zurückgeben.
+
+## Endpunktübersicht
+
+| Methode | Pfad | Scope | Erfolg |
+|---|---|---|---|
+| POST | `/calls` | `calls:create` | 201, 200 bei Wiederholung |
+| GET | `/calls` | `calls:read` | 200 |
+| GET | `/calls/{id}` | `calls:read` | 200 |
+| GET | `/calls/{id}/recording` | `calls:read` oder signierter Link | 302 |
+| POST | `/scheduled-calls` | `calls:create` | 201, 200 falls bereits vorhanden |
+| GET | `/scheduled-calls` | `calls:read` | 200 |
+| POST | `/scheduled-calls/{id}/cancel` | `calls:create` | 200 |

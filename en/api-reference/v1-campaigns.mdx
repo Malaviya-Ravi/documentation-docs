@@ -1,0 +1,1396 @@
+---
+title: Campaigns
+description: Manage campaigns, control their lifecycle, and enroll or remove contacts through the Talkturo public API.
+---
+
+## Campaign API
+
+Use the campaigns API to create and manage outbound campaigns and their enrolled contacts. Read operations require the `campaigns:read` scope. Create, update, lifecycle, and contact enrollment operations require `campaigns:write`.
+
+Authenticate requests with a workspace API key in the `Authorization: Bearer` header. Every POST requires an `Idempotency-Key` of 1 to 100 letters, digits, or the characters `:`, `_`, `.`, and `-`. Replayed requests include an `Idempotent-Replayed` response header.
+
+<Callout kind="info">
+
+Campaign creation and updates require the workspace owner's identity verification. Lifecycle actions also require verification, including pause and cancel.
+
+</Callout>
+
+## Campaign endpoints
+
+### List campaigns
+
+`GET /campaigns` returns campaigns in the key's workspace, ordered by creation time and ID in descending order.
+
+<Request tabs="cURL">
+
+```bash
+curl "https://app.talkturo.com/api/v1/campaigns?status=draft&limit=25" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+<Response tabs="200">
+
+```json
+{
+  "data": [],
+  "next_cursor": null
+}
+```
+
+</Response>
+
+<ParamField query="status" param-type="string" enum="draft,scheduled,running,paused,completed,cancelled">
+
+Filter by campaign status.
+
+</ParamField>
+
+<ParamField query="assistant_id" param-type="string">
+
+Filter by assistant UUID.
+
+</ParamField>
+
+<ParamField query="limit" param-type="integer">
+
+Maximum results to return. Defaults to 25. Values above 100 are capped at 100; non-numeric values and values below 1 use 25.
+
+</ParamField>
+
+<ParamField query="cursor" param-type="string">
+
+Opaque cursor from a previous response.
+
+</ParamField>
+
+<ResponseField name="data" field-type="array">
+
+Campaign objects. See [Campaign fields](#campaign-fields) for their representation.
+
+</ResponseField>
+
+<ResponseField name="next_cursor" field-type="string | null">
+
+Cursor for the next page, or `null` when no next page is available.
+
+</ResponseField>
+
+List results populate `counts.total`, `counts.completed`, and `counts.answered`. The other count fields are zero in list results.
+
+### Create campaign
+
+`POST /campaigns` creates a draft campaign, or a scheduled campaign when `scheduled_start_at` is supplied. Creation does not dial contacts.
+
+<Request tabs="cURL">
+
+```bash
+curl -X POST "https://app.talkturo.com/api/v1/campaigns" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Idempotency-Key: campaign-create-2026-01" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{
+    "name": "Renewal outreach",
+    "assistant_id": "9d12c4d8-4cbf-4a20-b8a2-4a3fe1d94b55",
+    "from_number_ids": ["cf0a39b7-fb48-4f72-a343-0fd628bc7b01"],
+    "enrollment": {
+      "mode": "none"
+    }
+  }'
+```
+
+</Request>
+
+<Response tabs="201">
+
+```json
+{
+  "id": "de334d7b-dbc1-452e-93ae-2f765db452b0",
+  "name": "Renewal outreach",
+  "description": null,
+  "status": "draft",
+  "assistant_id": "9d12c4d8-4cbf-4a20-b8a2-4a3fe1d94b55",
+  "assistant_name": "Renewal assistant",
+  "from_number": "+14155550112",
+  "group_id": null,
+  "scheduled_start_at": null,
+  "scheduled_end_at": null,
+  "started_at": null,
+  "completed_at": null,
+  "call_window_start": null,
+  "call_window_end": null,
+  "call_window_timezone": null,
+  "days_of_week": null,
+  "max_concurrent_calls": 1,
+  "max_attempts_per_contact": 1,
+  "retry_delay_minutes": 60,
+  "counts": {
+    "total": 0,
+    "pending": 0,
+    "queued": 0,
+    "calling": 0,
+    "completed": 0,
+    "skipped": 0,
+    "failed": 0,
+    "answered": 0
+  },
+  "created_at": "2026-01-15T09:41:03.120Z",
+  "updated_at": "2026-01-15T09:41:03.120Z"
+}
+```
+
+</Response>
+
+The response is a campaign object and includes a `Location` header for the created campaign. If enrollment fails after creation, the response also includes a `warning`.
+
+<Callout kind="alert">
+
+Omitting `enrollment` enrolls all eligible contacts. Set `enrollment.mode` to `none` to create the campaign without enrollment.
+
+</Callout>
+
+<ParamField header="Idempotency-Key" param-type="string" required="true">
+
+Unique key for this POST request.
+
+</ParamField>
+
+<ParamField body="assistant_id" param-type="string" required="true">
+
+UUID of an outbound-enabled assistant in the workspace.
+
+</ParamField>
+
+<ParamField body="name" param-type="string" required="true">
+
+Campaign name, from 1 to 200 characters. Whitespace-only names are rejected.
+
+</ParamField>
+
+<ParamField body="enrollment" param-type="object">
+
+Enrollment options. Omit this object to enroll all eligible contacts.
+
+</ParamField>
+
+<ParamField body="enrollment.mode" param-type="string" enum="all_eligible,delta,none">
+
+Use `none` to skip enrollment. The default is `all_eligible`; filters apply only to `delta`.
+
+</ParamField>
+
+<ParamField body="enrollment.not_yet_dialed" param-type="boolean">
+
+Filter delta enrollment to contacts not yet dialed.
+
+</ParamField>
+
+<ParamField body="enrollment.added_after" param-type="string">
+
+Datetime filter for delta enrollment.
+
+</ParamField>
+
+<ParamField body="enrollment.import_batch_ids" param-type="array">
+
+Import batch UUIDs for delta enrollment, with at most 100 entries.
+
+</ParamField>
+
+<ParamField body="enrollment.search" param-type="string">
+
+Search filter for delta enrollment, with at most 200 characters.
+
+</ParamField>
+
+<ParamField body="enrollment.lead_status" param-type="string">
+
+Lead status filter for delta enrollment, with at most 64 characters.
+
+</ParamField>
+
+<ParamField body="enrollment.max_to_add" param-type="integer">
+
+Maximum contacts to add in delta enrollment, from 1 to 100000.
+
+</ParamField>
+
+The remaining create fields are listed under [Campaign configuration fields](#campaign-configuration-fields).
+
+<ResponseField name="warning" field-type="string">
+
+Present if the campaign was created but enrollment failed.
+
+</ResponseField>
+
+### Retrieve campaign
+
+`GET /campaigns/{id}` returns a campaign with its counts.
+
+<Request tabs="cURL">
+
+```bash
+curl "https://app.talkturo.com/api/v1/campaigns/de334d7b-dbc1-452e-93ae-2f765db452b0" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+<Response tabs="200">
+
+```json
+{
+  "id": "de334d7b-dbc1-452e-93ae-2f765db452b0",
+  "name": "Renewal outreach",
+  "description": null,
+  "status": "draft",
+  "assistant_id": "9d12c4d8-4cbf-4a20-b8a2-4a3fe1d94b55",
+  "assistant_name": "Renewal assistant",
+  "from_number": "+14155550112",
+  "group_id": null,
+  "scheduled_start_at": null,
+  "scheduled_end_at": null,
+  "started_at": null,
+  "completed_at": null,
+  "call_window_start": null,
+  "call_window_end": null,
+  "call_window_timezone": null,
+  "days_of_week": null,
+  "max_concurrent_calls": 1,
+  "max_attempts_per_contact": 1,
+  "retry_delay_minutes": 60,
+  "counts": {
+    "total": 0, "pending": 0, "queued": 0, "calling": 0,
+    "completed": 0, "skipped": 0, "failed": 0, "answered": 0
+  },
+  "created_at": "2026-01-15T09:41:03.120Z",
+  "updated_at": "2026-01-15T09:41:03.120Z"
+}
+```
+
+</Response>
+
+<ParamField path="id" param-type="string" required="true">
+
+Campaign UUID.
+
+</ParamField>
+
+The response uses the [campaign representation](#campaign-fields). Counts are calculated from campaign contacts; if that calculation fails, stored totals are used.
+
+### Update campaign
+
+`PATCH /campaigns/{id}` updates campaign configuration and returns the campaign. Supply at least one recognized field. The endpoint rejects unknown fields and does not accept `status`.
+
+<Request tabs="cURL">
+
+```bash
+curl -X PATCH "https://app.talkturo.com/api/v1/campaigns/de334d7b-dbc1-452e-93ae-2f765db452b0" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{"description": "Renewal calls for existing customers"}'
+```
+
+</Request>
+
+<Response tabs="200">
+
+```json
+{
+  "id": "de334d7b-dbc1-452e-93ae-2f765db452b0",
+  "name": "Renewal outreach",
+  "description": "Renewal calls for existing customers",
+  "status": "draft",
+  "assistant_id": "9d12c4d8-4cbf-4a20-b8a2-4a3fe1d94b55",
+  "assistant_name": "Renewal assistant",
+  "from_number": "+14155550112",
+  "group_id": null,
+  "scheduled_start_at": null,
+  "scheduled_end_at": null,
+  "started_at": null,
+  "completed_at": null,
+  "call_window_start": null,
+  "call_window_end": null,
+  "call_window_timezone": null,
+  "days_of_week": null,
+  "max_concurrent_calls": 1,
+  "max_attempts_per_contact": 1,
+  "retry_delay_minutes": 60,
+  "counts": {
+    "total": 0, "pending": 0, "queued": 0, "calling": 0,
+    "completed": 0, "skipped": 0, "failed": 0, "answered": 0
+  },
+  "created_at": "2026-01-15T09:41:03.120Z",
+  "updated_at": "2026-01-15T10:15:00.000Z"
+}
+```
+
+</Response>
+
+<ParamField path="id" param-type="string" required="true">
+
+Campaign UUID.
+
+</ParamField>
+
+See [Campaign configuration fields](#campaign-configuration-fields) for accepted body fields. Setting `scheduled_start_at` on a draft or scheduled campaign makes it scheduled; clearing it on a scheduled campaign returns it to draft.
+
+<Callout kind="alert">
+
+Pause a running campaign before changing its name, description, numbers, schedule, call window, concurrency, attempts, retry options, `settings`, `voicemail_drop_message`, or `max_call_duration_minutes`. Webhook settings, `no_auto_complete`, `live_sync`, and the other voicemail configuration fields are not subject to this lock.
+
+</Callout>
+
+<ResponseField name="warning" field-type="string">
+
+Present if the campaign was updated but the from numbers could not be changed.
+
+</ResponseField>
+
+## Campaign lifecycle
+
+All lifecycle actions require `campaigns:write` and an `Idempotency-Key`. Each returns the updated campaign with counts.
+
+| Current status | Start | Pause | Resume | Cancel |
+|---|---|---|---|---|
+| `draft` | Yes | No | No | Yes |
+| `scheduled` | Yes | Yes | No | Yes |
+| `running` | No | Yes | No | Yes |
+| `paused` | Yes | No | Yes | Yes |
+| `completed` | No | No | No | No |
+| `cancelled` | No | No | No | No |
+
+Start and resume check credits, the calling window, from numbers, and the outbound trunk. A successful action sets the campaign to `running`; the dialer picks it up on its next tick. Pause prevents new calls from the next tick, while calls already placed finish. Cancel sets the campaign to `cancelled`.
+
+### Start campaign
+
+`POST /campaigns/{id}/start` starts a draft, scheduled, or paused campaign.
+
+<Request tabs="cURL">
+
+```bash
+curl -X POST "https://app.talkturo.com/api/v1/campaigns/de334d7b-dbc1-452e-93ae-2f765db452b0/start" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Idempotency-Key: campaign-start-2026-01" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+<Response tabs="200">
+
+```json
+{
+  "id": "de334d7b-dbc1-452e-93ae-2f765db452b0",
+  "name": "Renewal outreach",
+  "description": null,
+  "status": "running",
+  "assistant_id": "9d12c4d8-4cbf-4a20-b8a2-4a3fe1d94b55",
+  "assistant_name": "Renewal assistant",
+  "from_number": "+14155550112",
+  "group_id": null,
+  "scheduled_start_at": null,
+  "scheduled_end_at": null,
+  "started_at": "2026-01-15T10:00:00.000Z",
+  "completed_at": null,
+  "call_window_start": null,
+  "call_window_end": null,
+  "call_window_timezone": null,
+  "days_of_week": null,
+  "max_concurrent_calls": 1,
+  "max_attempts_per_contact": 1,
+  "retry_delay_minutes": 60,
+  "counts": {
+    "total": 0, "pending": 0, "queued": 0, "calling": 0,
+    "completed": 0, "skipped": 0, "failed": 0, "answered": 0
+  },
+  "created_at": "2026-01-15T09:41:03.120Z",
+  "updated_at": "2026-01-15T10:00:00.000Z"
+}
+```
+
+</Response>
+
+<ParamField path="id" param-type="string" required="true">
+
+Campaign UUID.
+
+</ParamField>
+
+<ParamField header="Idempotency-Key" param-type="string" required="true">
+
+Unique key for this POST request.
+
+</ParamField>
+
+### Pause campaign
+
+`POST /campaigns/{id}/pause` pauses a scheduled or running campaign.
+
+<Request tabs="cURL">
+
+```bash
+curl -X POST "https://app.talkturo.com/api/v1/campaigns/de334d7b-dbc1-452e-93ae-2f765db452b0/pause" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Idempotency-Key: campaign-pause-2026-01" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+<Response tabs="200">
+
+```json
+{
+  "id": "de334d7b-dbc1-452e-93ae-2f765db452b0",
+  "name": "Renewal outreach",
+  "description": null,
+  "status": "paused",
+  "assistant_id": "9d12c4d8-4cbf-4a20-b8a2-4a3fe1d94b55",
+  "assistant_name": "Renewal assistant",
+  "from_number": "+14155550112",
+  "group_id": null,
+  "scheduled_start_at": null,
+  "scheduled_end_at": null,
+  "started_at": "2026-01-15T10:00:00.000Z",
+  "completed_at": null,
+  "call_window_start": null,
+  "call_window_end": null,
+  "call_window_timezone": null,
+  "days_of_week": null,
+  "max_concurrent_calls": 1,
+  "max_attempts_per_contact": 1,
+  "retry_delay_minutes": 60,
+  "counts": {
+    "total": 0, "pending": 0, "queued": 0, "calling": 0,
+    "completed": 0, "skipped": 0, "failed": 0, "answered": 0
+  },
+  "created_at": "2026-01-15T09:41:03.120Z",
+  "updated_at": "2026-01-15T10:15:00.000Z"
+}
+```
+
+</Response>
+
+<ParamField path="id" param-type="string" required="true">
+
+Campaign UUID.
+
+</ParamField>
+
+<ParamField header="Idempotency-Key" param-type="string" required="true">
+
+Unique key for this POST request.
+
+</ParamField>
+
+### Resume campaign
+
+`POST /campaigns/{id}/resume` resumes a paused campaign.
+
+<Request tabs="cURL">
+
+```bash
+curl -X POST "https://app.talkturo.com/api/v1/campaigns/de334d7b-dbc1-452e-93ae-2f765db452b0/resume" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Idempotency-Key: campaign-resume-2026-01" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+<Response tabs="200">
+
+```json
+{
+  "id": "de334d7b-dbc1-452e-93ae-2f765db452b0",
+  "name": "Renewal outreach",
+  "description": null,
+  "status": "running",
+  "assistant_id": "9d12c4d8-4cbf-4a20-b8a2-4a3fe1d94b55",
+  "assistant_name": "Renewal assistant",
+  "from_number": "+14155550112",
+  "group_id": null,
+  "scheduled_start_at": null,
+  "scheduled_end_at": null,
+  "started_at": "2026-01-15T10:30:00.000Z",
+  "completed_at": null,
+  "call_window_start": null,
+  "call_window_end": null,
+  "call_window_timezone": null,
+  "days_of_week": null,
+  "max_concurrent_calls": 1,
+  "max_attempts_per_contact": 1,
+  "retry_delay_minutes": 60,
+  "counts": {
+    "total": 0, "pending": 0, "queued": 0, "calling": 0,
+    "completed": 0, "skipped": 0, "failed": 0, "answered": 0
+  },
+  "created_at": "2026-01-15T09:41:03.120Z",
+  "updated_at": "2026-01-15T10:30:00.000Z"
+}
+```
+
+</Response>
+
+<ParamField path="id" param-type="string" required="true">
+
+Campaign UUID.
+
+</ParamField>
+
+<ParamField header="Idempotency-Key" param-type="string" required="true">
+
+Unique key for this POST request.
+
+</ParamField>
+
+### Cancel campaign
+
+`POST /campaigns/{id}/cancel` cancels a draft, scheduled, running, or paused campaign.
+
+<Request tabs="cURL">
+
+```bash
+curl -X POST "https://app.talkturo.com/api/v1/campaigns/de334d7b-dbc1-452e-93ae-2f765db452b0/cancel" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Idempotency-Key: campaign-cancel-2026-01" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+<Response tabs="200">
+
+```json
+{
+  "id": "de334d7b-dbc1-452e-93ae-2f765db452b0",
+  "name": "Renewal outreach",
+  "description": null,
+  "status": "cancelled",
+  "assistant_id": "9d12c4d8-4cbf-4a20-b8a2-4a3fe1d94b55",
+  "assistant_name": "Renewal assistant",
+  "from_number": "+14155550112",
+  "group_id": null,
+  "scheduled_start_at": null,
+  "scheduled_end_at": null,
+  "started_at": "2026-01-15T10:30:00.000Z",
+  "completed_at": "2026-01-15T11:00:00.000Z",
+  "call_window_start": null,
+  "call_window_end": null,
+  "call_window_timezone": null,
+  "days_of_week": null,
+  "max_concurrent_calls": 1,
+  "max_attempts_per_contact": 1,
+  "retry_delay_minutes": 60,
+  "counts": {
+    "total": 0, "pending": 0, "queued": 0, "calling": 0,
+    "completed": 0, "skipped": 0, "failed": 0, "answered": 0
+  },
+  "created_at": "2026-01-15T09:41:03.120Z",
+  "updated_at": "2026-01-15T11:00:00.000Z"
+}
+```
+
+</Response>
+
+<ParamField path="id" param-type="string" required="true">
+
+Campaign UUID.
+
+</ParamField>
+
+<ParamField header="Idempotency-Key" param-type="string" required="true">
+
+Unique key for this POST request.
+
+</ParamField>
+
+## Campaign contacts
+
+### List campaign contacts
+
+`GET /campaigns/{id}/contacts` lists enrollments newest first. Enrollments whose contact record is missing are excluded.
+
+<Request tabs="cURL">
+
+```bash
+curl "https://app.talkturo.com/api/v1/campaigns/de334d7b-dbc1-452e-93ae-2f765db452b0/contacts?status=pending&limit=25" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+<Response tabs="200">
+
+```json
+{
+  "data": [],
+  "next_cursor": null
+}
+```
+
+</Response>
+
+<ParamField path="id" param-type="string" required="true">
+
+Campaign UUID.
+
+</ParamField>
+
+<ParamField query="status" param-type="string" enum="pending,queued,calling,completed,skipped,failed">
+
+Filter by enrollment status.
+
+</ParamField>
+
+<ParamField query="outcome" param-type="string" enum="answered,voicemail,no_answer,busy,invalid_number,declined,do_not_call,error">
+
+Filter by enrollment outcome.
+
+</ParamField>
+
+<ParamField query="limit" param-type="integer">
+
+Maximum results to return. Defaults to 25. Values above 100 are capped at 100; non-numeric values and values below 1 use 25.
+
+</ParamField>
+
+<ParamField query="cursor" param-type="string">
+
+Opaque cursor from a previous response.
+
+</ParamField>
+
+<ResponseField name="data" field-type="array">
+
+Enrollment objects. See [Enrollment fields](#enrollment-fields).
+
+</ResponseField>
+
+<ResponseField name="next_cursor" field-type="string | null">
+
+Cursor for the next page, or `null` when no next page is available.
+
+</ResponseField>
+
+### Enroll campaign contacts
+
+`POST /campaigns/{id}/contacts` enrolls existing contacts, contacts supplied by phone number, or both. Supply at least one list, with at most 1000 entries across both lists.
+
+<Request tabs="cURL">
+
+```bash
+curl -X POST "https://app.talkturo.com/api/v1/campaigns/de334d7b-dbc1-452e-93ae-2f765db452b0/contacts" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Idempotency-Key: campaign-contacts-2026-01" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{
+    "contacts": [
+      {
+        "phone": "+14155550123",
+        "name": "Jane Chen",
+        "variables": {
+          "company": "Acme"
+        }
+      }
+    ]
+  }'
+```
+
+</Request>
+
+<Response tabs="200">
+
+```json
+{
+  "added": 1,
+  "total": 1,
+  "results": [
+    {
+      "contact_id": "5b4b8a0e-ec8d-4f5d-85c9-d04e31ef7f4b",
+      "phone": "+14155550123",
+      "result": "added"
+    }
+  ]
+}
+```
+
+</Response>
+
+<ParamField path="id" param-type="string" required="true">
+
+Campaign UUID.
+
+</ParamField>
+
+<ParamField header="Idempotency-Key" param-type="string" required="true">
+
+Unique key for this POST request.
+
+</ParamField>
+
+<ParamField body="contact_ids" param-type="array">
+
+Existing contact UUIDs, with at most 1000 entries.
+
+</ParamField>
+
+<ParamField body="contacts" param-type="array">
+
+Contacts to enroll by phone number, with at most 1000 entries.
+
+</ParamField>
+
+<ParamField body="contacts[].phone" param-type="string" required="true">
+
+Phone number, from 1 to 40 characters. Numbers are checked as E.164 per item.
+
+</ParamField>
+
+<ParamField body="contacts[].name" param-type="string | null">
+
+Contact name, with at most 200 characters.
+
+</ParamField>
+
+<ParamField body="contacts[].variables" param-type="object | null">
+
+Contact variables.
+
+</ParamField>
+
+<ResponseField name="added">
+
+Number of contacts added.
+
+</ResponseField>
+
+<ResponseField name="total">
+
+Number of results.
+
+</ResponseField>
+
+<ResponseField name="results" field-type="array">
+
+Results in request order.
+
+</ResponseField>
+
+<ResponseField name="results[].contact_id">
+
+Contact ID associated with the result.
+
+</ResponseField>
+
+<ResponseField name="results[].phone">
+
+Phone number associated with the result.
+
+</ResponseField>
+
+<ResponseField name="results[].result" field-type="string">
+
+One of `added`, `already_in_campaign`, `invalid_phone`, `do_not_call`, `not_found`, `no_phone`, or `failed`.
+
+</ResponseField>
+
+An invalid phone produces an item result rather than a request-level validation error. A phone matching an existing workspace contact reuses that contact and refreshes its fields. Otherwise, the API creates a contact with source `api` and adds it to the campaign's group if one exists.
+
+### Remove campaign contact
+
+`DELETE /campaigns/{id}/contacts/{contact_id}` removes an untouched enrollment and keeps the contact record. An untouched enrollment has status `pending`, zero attempts, and no call ID.
+
+<Request tabs="cURL">
+
+```bash
+curl -X DELETE "https://app.talkturo.com/api/v1/campaigns/de334d7b-dbc1-452e-93ae-2f765db452b0/contacts/5b4b8a0e-ec8d-4f5d-85c9-d04e31ef7f4b" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+<Response tabs="204">
+
+```text
+HTTP/1.1 204 No Content
+```
+
+</Response>
+
+<ParamField path="id" param-type="string" required="true">
+
+Campaign UUID.
+
+</ParamField>
+
+<ParamField path="contact_id" param-type="string" required="true">
+
+UUID of the enrolled contact.
+
+</ParamField>
+
+If the enrollment has already been picked up or attempted, the API returns `409 invalid_state` instead of removing it.
+
+## Campaign configuration fields
+
+The following fields are accepted on both create and update unless stated otherwise. Fields under `settings`, webhook settings, `live_sync`, `no_auto_complete`, and voicemail and retry configuration are not echoed in the campaign representation. `webhook_secret` is never returned.
+
+<ParamField body="name" param-type="string">
+
+Campaign name, from 1 to 200 characters. Required on create.
+
+</ParamField>
+
+<ParamField body="description" param-type="string | null">
+
+Description, with at most 2000 characters.
+
+</ParamField>
+
+<ParamField body="from_number_ids" param-type="array">
+
+Up to 50 number UUIDs. Each number must be active, belong to the workspace, and be assigned to the campaign's assistant. An empty list is refused unless the workspace is the default account. An update replaces the list.
+
+</ParamField>
+
+<ParamField body="scheduled_start_at" param-type="string">
+
+Scheduled start datetime. On update, `null` clears it.
+
+</ParamField>
+
+<ParamField body="scheduled_end_at" param-type="string | null">
+
+Scheduled end datetime.
+
+</ParamField>
+
+<ParamField body="days_of_week" param-type="array | null">
+
+Days from 1 to 7, Monday through Sunday. Use at least one day, or `null` for every day. On create, seven days are stored as `null`.
+
+</ParamField>
+
+<ParamField body="day_windows" param-type="object | null">
+
+Day windows as a record of arrays of string pairs.
+
+</ParamField>
+
+<ParamField body="call_window_start" param-type="string">
+
+Start of the calling window. Use `HH:mm` or `HH:mm:ss`. Updates require a valid time.
+
+</ParamField>
+
+<ParamField body="call_window_end" param-type="string">
+
+End of the calling window. Use `HH:mm` or `HH:mm:ss`. Updates require a valid time.
+
+</ParamField>
+
+<ParamField body="call_window_timezone" param-type="string">
+
+Calling-window timezone, with at most 64 characters.
+
+</ParamField>
+
+<ParamField body="max_concurrent_calls" param-type="integer">
+
+Maximum concurrent calls. Create accepts 1 to 10; update accepts 1 to 20.
+
+</ParamField>
+
+<ParamField body="max_attempts_per_contact" param-type="integer">
+
+Maximum attempts per contact. Create accepts 1 to 20; update accepts a positive integer.
+
+</ParamField>
+
+<ParamField body="retry_delay_minutes" param-type="integer">
+
+Retry delay in minutes. Create accepts 0 to 10080; update requires a positive integer.
+
+</ParamField>
+
+<ParamField body="settings" param-type="object">
+
+Campaign settings. `live_sync` is stripped from this object. On update, the supplied object replaces the existing settings object.
+
+</ParamField>
+
+<ParamField body="webhook_enabled" param-type="boolean">
+
+Whether the campaign webhook is enabled.
+
+</ParamField>
+
+<ParamField body="webhook_url" param-type="string">
+
+HTTPS webhook URL, with at most 2000 characters. An empty string clears the URL.
+
+</ParamField>
+
+<ParamField body="webhook_secret" param-type="string">
+
+Webhook secret, with at most 200 characters. The API never returns it.
+
+</ParamField>
+
+<ParamField body="webhook_events" param-type="array">
+
+Up to 50 event strings, each with at most 64 characters.
+
+</ParamField>
+
+<ParamField body="live_sync" param-type="boolean">
+
+Setting this to `true` also sets `no_auto_complete`. On update, `false` removes `live_sync`.
+
+</ParamField>
+
+<ParamField body="no_auto_complete" param-type="boolean">
+
+Controls automatic completion.
+
+</ParamField>
+
+The following fields are accepted on update:
+
+<ParamField body="voicemail_drop_message" param-type="string | null">
+
+Voicemail message, with at most 4000 characters. `null` or an empty string removes it.
+
+</ParamField>
+
+<ParamField body="voicemail_detection_enabled" param-type="boolean | null">
+
+Controls voicemail detection. `null` removes the setting.
+
+</ParamField>
+
+<ParamField body="voicemail_action" param-type="string | null" enum="leave_message,hangup">
+
+Action to take on voicemail.
+
+</ParamField>
+
+<ParamField body="voicemail_message_attempts" param-type="array | null">
+
+Attempts on which to leave a voicemail message.
+
+</ParamField>
+
+<ParamField body="unavailable_action" param-type="string | null" enum="retry,fail">
+
+Action to take when a contact is unavailable.
+
+</ParamField>
+
+<ParamField body="voicemail_detection_config" param-type="object | null">
+
+Voicemail detection tuning configuration.
+
+</ParamField>
+
+<ParamField body="retry_delay_minutes_no_answer" param-type="number">
+
+No-answer retry delay in minutes, rounded to an integer from 1 to 10080.
+
+</ParamField>
+
+<ParamField body="retry_delay_minutes_busy" param-type="number">
+
+Busy retry delay in minutes, rounded to an integer from 1 to 10080.
+
+</ParamField>
+
+<ParamField body="retry_delay_minutes_error" param-type="number">
+
+Error retry delay in minutes, rounded to an integer from 1 to 10080.
+
+</ParamField>
+
+<ParamField body="max_call_duration_minutes" param-type="number">
+
+Maximum call duration in minutes, rounded to an integer from 1 to 60 and stored as seconds.
+
+</ParamField>
+
+<ParamField body="retry_on_error" param-type="boolean">
+
+Controls retries after errors.
+
+</ParamField>
+
+<ParamField body="use_contact_timezone_for_call_window" param-type="boolean">
+
+Controls whether the calling window uses the contact's timezone.
+
+</ParamField>
+
+<ParamField body="retry_backoff_mode" param-type="string" enum="fixed,exponential">
+
+Retry backoff mode.
+
+</ParamField>
+
+<ParamField body="retry_backoff_multiplier" param-type="number">
+
+Retry backoff multiplier, from 1.01 to 10.
+
+</ParamField>
+
+<ParamField body="retry_backoff_max_minutes" param-type="number">
+
+Maximum retry backoff in minutes, rounded to an integer from 1 to 10080.
+
+</ParamField>
+
+<ParamField body="max_attempts_no_answer" param-type="number | null">
+
+Maximum no-answer attempts, rounded to an integer from 1 to 50. `null` resets the setting.
+
+</ParamField>
+
+<ParamField body="max_attempts_busy" param-type="number | null">
+
+Maximum busy attempts, rounded to an integer from 1 to 50. `null` resets the setting.
+
+</ParamField>
+
+<ParamField body="max_attempts_error" param-type="number | null">
+
+Maximum error attempts, rounded to an integer from 1 to 50. `null` resets the setting.
+
+</ParamField>
+
+## Campaign fields
+
+Single reads, creates, updates, and lifecycle actions return the campaign representation with counts calculated from campaign contacts. If the count calculation fails, stored totals are used. List results use the count behavior described under [List campaigns](#list-campaigns).
+
+<ResponseField name="id">
+
+Campaign ID.
+
+</ResponseField>
+
+<ResponseField name="name">
+
+Campaign name. A blank name is returned as `Campaign`.
+
+</ResponseField>
+
+<ResponseField name="description">
+
+Campaign description.
+
+</ResponseField>
+
+<ResponseField name="status">
+
+One of `draft`, `scheduled`, `running`, `paused`, `completed`, or `cancelled`. An unrecognized status is returned as `draft`.
+
+</ResponseField>
+
+<ResponseField name="assistant_id">
+
+Campaign assistant ID.
+
+</ResponseField>
+
+<ResponseField name="assistant_name">
+
+Campaign assistant name.
+
+</ResponseField>
+
+<ResponseField name="from_number">
+
+Campaign from number.
+
+</ResponseField>
+
+<ResponseField name="group_id">
+
+Campaign group ID.
+
+</ResponseField>
+
+<ResponseField name="scheduled_start_at">
+
+Scheduled start time.
+
+</ResponseField>
+
+<ResponseField name="scheduled_end_at">
+
+Scheduled end time.
+
+</ResponseField>
+
+<ResponseField name="started_at">
+
+Time the campaign started.
+
+</ResponseField>
+
+<ResponseField name="completed_at">
+
+Time the campaign completed or was cancelled.
+
+</ResponseField>
+
+<ResponseField name="call_window_start">
+
+Start of the calling window.
+
+</ResponseField>
+
+<ResponseField name="call_window_end">
+
+End of the calling window.
+
+</ResponseField>
+
+<ResponseField name="call_window_timezone">
+
+Calling-window timezone.
+
+</ResponseField>
+
+<ResponseField name="days_of_week">
+
+Calling days of the week.
+
+</ResponseField>
+
+<ResponseField name="max_concurrent_calls">
+
+Maximum concurrent calls.
+
+</ResponseField>
+
+<ResponseField name="max_attempts_per_contact">
+
+Maximum attempts per contact.
+
+</ResponseField>
+
+<ResponseField name="retry_delay_minutes">
+
+Retry delay in minutes.
+
+</ResponseField>
+
+<ResponseField name="counts" field-type="object">
+
+Campaign contact counts.
+
+</ResponseField>
+
+<ResponseField name="counts.total">
+
+Total enrolled contacts.
+
+</ResponseField>
+
+<ResponseField name="counts.pending">
+
+Contacts pending.
+
+</ResponseField>
+
+<ResponseField name="counts.queued">
+
+Contacts queued.
+
+</ResponseField>
+
+<ResponseField name="counts.calling">
+
+Contacts being called.
+
+</ResponseField>
+
+<ResponseField name="counts.completed">
+
+Completed contacts.
+
+</ResponseField>
+
+<ResponseField name="counts.skipped">
+
+Skipped contacts.
+
+</ResponseField>
+
+<ResponseField name="counts.failed">
+
+Failed contacts.
+
+</ResponseField>
+
+<ResponseField name="counts.answered">
+
+Answered contacts.
+
+</ResponseField>
+
+<ResponseField name="created_at">
+
+Campaign creation time.
+
+</ResponseField>
+
+<ResponseField name="updated_at">
+
+Campaign update time.
+
+</ResponseField>
+
+## Enrollment fields
+
+<ResponseField name="id">
+
+Enrollment ID.
+
+</ResponseField>
+
+<ResponseField name="contact_id">
+
+Contact ID.
+
+</ResponseField>
+
+<ResponseField name="contact" field-type="object | null">
+
+Contact summary, or `null`.
+
+</ResponseField>
+
+<ResponseField name="contact.id">
+
+Contact ID.
+
+</ResponseField>
+
+<ResponseField name="contact.name">
+
+First and last name joined, or `null`.
+
+</ResponseField>
+
+<ResponseField name="contact.phone">
+
+Normalized phone number when available; otherwise the contact's phone number.
+
+</ResponseField>
+
+<ResponseField name="contact.do_not_call">
+
+Contact's do-not-call setting.
+
+</ResponseField>
+
+<ResponseField name="status">
+
+One of `pending`, `queued`, `calling`, `completed`, `skipped`, or `failed`. An unrecognized status is returned as `pending`.
+
+</ResponseField>
+
+<ResponseField name="outcome">
+
+`null` or one of `answered`, `voicemail`, `no_answer`, `busy`, `invalid_number`, `declined`, `do_not_call`, or `error`.
+
+</ResponseField>
+
+<ResponseField name="disposition">
+
+Enrollment disposition.
+
+</ResponseField>
+
+<ResponseField name="attempts">
+
+Number of attempts.
+
+</ResponseField>
+
+<ResponseField name="last_attempt_at">
+
+Time of the last attempt.
+
+</ResponseField>
+
+<ResponseField name="next_attempt_at">
+
+Time of the next attempt.
+
+</ResponseField>
+
+<ResponseField name="completed_at">
+
+Enrollment completion time.
+
+</ResponseField>
+
+<ResponseField name="call_ids" field-type="array">
+
+Call IDs associated with the result. A list result contains at most one call ID.
+
+</ResponseField>
+
+<ResponseField name="created_at">
+
+Enrollment creation time.
+
+</ResponseField>
+
+## Errors
+
+Errors use an `error` object containing `code`, `message`, `request_id`, and `details`. Validation errors include field and problem entries in `details`. Lifecycle action refusal details are returned as an empty array.
+
+| HTTP status | Error code | When |
+|---|---|---|
+| 400 | `invalid_request` | Invalid body, filter, cursor, or configuration; start or resume requirements such as a valid calling window or from number are not met. |
+| 400 | `idempotency_key_required` | A POST has a missing or invalid `Idempotency-Key`. |
+| 401 | `unauthorized` | The API key is missing, invalid, expired, or switched off. |
+| 403 | `missing_scope` | The key lacks the required campaign scope. |
+| 403 | `verification_required` | Campaign creation or update requires workspace owner verification. |
+| 404 | `not_found` | The campaign, contact enrollment, or campaign assistant was not found in the applicable workspace. |
+| 409 | `idempotency_key_reused` | The idempotency key was used for another request. |
+| 409 | `conflict` | The first request with the idempotency key is still running, a configuration change is locked, a selected number conflicts, or another campaign prevents activation. |
+| 409 | `invalid_state` | A lifecycle action is not allowed in the current status, or an enrollment can no longer be removed. |
+| 422 | `verification_required` | A lifecycle action requires workspace identity verification. |
+| 422 | `insufficient_credits` | Start or resume requires additional credits. |
+| 422 | `invalid_state` | The campaign assistant cannot make calls. |
+| 422 | `conflict` | A scheduled create or update is refused because the assistant cannot make calls. |
+| 429 | `rate_limited` | The key has exhausted its hourly request allowance. The response includes `Retry-After`. |
+| 500 | `internal_error` | The request could not be completed because of an internal failure. |
+
+## Endpoint summary
+
+| Method | Path | Scope | Success |
+|---|---|---|---|
+| GET | `/campaigns` | `campaigns:read` | 200 |
+| POST | `/campaigns` | `campaigns:write` | 201 |
+| GET | `/campaigns/{id}` | `campaigns:read` | 200 |
+| PATCH | `/campaigns/{id}` | `campaigns:write` | 200 |
+| POST | `/campaigns/{id}/start` | `campaigns:write` | 200 |
+| POST | `/campaigns/{id}/pause` | `campaigns:write` | 200 |
+| POST | `/campaigns/{id}/resume` | `campaigns:write` | 200 |
+| POST | `/campaigns/{id}/cancel` | `campaigns:write` | 200 |
+| GET | `/campaigns/{id}/contacts` | `campaigns:read` | 200 |
+| POST | `/campaigns/{id}/contacts` | `campaigns:write` | 200 |
+| DELETE | `/campaigns/{id}/contacts/{contact_id}` | `campaigns:write` | 204 |

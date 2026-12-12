@@ -1,0 +1,381 @@
+---
+title: Models and Voices
+description: List available language models, transcribers, realtime models, and voices for configuring assistants with the Talkturo public API.
+---
+
+## Model API
+
+The model catalogue is static and independent of the workspace. It contains the same providers and models used by the Talkturo app's dropdowns.
+
+### List models
+
+`GET /models` returns the language model, transcriber, and realtime catalogues. The endpoint requires the `catalog:read` scope.
+
+<Request tabs="cURL">
+
+```bash
+curl "https://app.talkturo.com/api/v1/models" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+The following excerpt shows the realtime defaults.
+
+<Response tabs="200">
+
+```json
+{
+  "realtime": {
+    "default_provider": "openai",
+    "default_model_by_provider": {
+      "openai": "gpt-realtime",
+      "google": "gemini-2.5-flash-native-audio-latest",
+      "kugel": "fluid-1"
+    }
+  }
+}
+```
+
+</Response>
+
+Use catalogue IDs when configuring an assistant's `provider`, `model`, `transcriptor_provider`, `transcriptor_model`, and `realtime_voice` fields. For speech-to-speech, set `is_realtime` and select a realtime `model`. Choose a voice from that model's `voices` array.
+
+<Callout kind="alert">
+
+An incorrect provider or model may save successfully but fail when the call starts, leaving the caller hearing silence. Check the catalogue before saving an assistant configuration.
+
+</Callout>
+
+<ResponseField name="llm" field-type="object">
+
+Language model catalogue.
+
+</ResponseField>
+
+<ResponseField name="llm.providers" field-type="array">
+
+Available language model providers.
+
+</ResponseField>
+
+<ResponseField name="llm.providers[].id">
+
+Provider ID.
+
+</ResponseField>
+
+<ResponseField name="llm.providers[].label">
+
+Provider display label.
+
+</ResponseField>
+
+<ResponseField name="llm.providers[].models" field-type="array">
+
+Models available from the provider.
+
+</ResponseField>
+
+<ResponseField name="llm.providers[].models[].id">
+
+Model ID.
+
+</ResponseField>
+
+<ResponseField name="llm.providers[].models[].label">
+
+Model display label.
+
+</ResponseField>
+
+<ResponseField name="llm.providers[].models[].tools" field-type="boolean">
+
+Whether the model can call tools. A model with `tools: false` can hold a conversation but cannot run a function.
+
+</ResponseField>
+
+<ResponseField name="transcriber" field-type="object">
+
+Transcriber catalogue.
+
+</ResponseField>
+
+<ResponseField name="transcriber.default_provider">
+
+Default transcriber provider ID, `deepgram`.
+
+</ResponseField>
+
+<ResponseField name="transcriber.providers" field-type="array">
+
+Available transcriber providers.
+
+</ResponseField>
+
+<ResponseField name="transcriber.providers[].id">
+
+Provider ID.
+
+</ResponseField>
+
+<ResponseField name="transcriber.providers[].label">
+
+Provider display label.
+
+</ResponseField>
+
+<ResponseField name="transcriber.providers[].models" field-type="array">
+
+Models available from the provider.
+
+</ResponseField>
+
+<ResponseField name="transcriber.providers[].models[].id">
+
+Model ID.
+
+</ResponseField>
+
+<ResponseField name="transcriber.providers[].models[].label">
+
+Model display label.
+
+</ResponseField>
+
+<ResponseField name="realtime" field-type="object">
+
+Speech-to-speech model catalogue.
+
+</ResponseField>
+
+<ResponseField name="realtime.default_provider">
+
+Default realtime provider ID, `openai`.
+
+</ResponseField>
+
+<ResponseField name="realtime.default_model_by_provider" field-type="object">
+
+Default realtime model ID for each provider.
+
+</ResponseField>
+
+<ResponseField name="realtime.providers" field-type="array">
+
+Available realtime providers.
+
+</ResponseField>
+
+<ResponseField name="realtime.providers[].id">
+
+Provider ID.
+
+</ResponseField>
+
+<ResponseField name="realtime.providers[].label">
+
+Provider display label.
+
+</ResponseField>
+
+<ResponseField name="realtime.providers[].models" field-type="array">
+
+Models available from the provider.
+
+</ResponseField>
+
+<ResponseField name="realtime.providers[].models[].id">
+
+Model ID.
+
+</ResponseField>
+
+<ResponseField name="realtime.providers[].models[].label">
+
+Model display label.
+
+</ResponseField>
+
+<ResponseField name="realtime.providers[].models[].voices" field-type="array">
+
+Voices available for the model.
+
+</ResponseField>
+
+<ResponseField name="realtime.providers[].models[].voices[].id">
+
+Voice ID.
+
+</ResponseField>
+
+<ResponseField name="realtime.providers[].models[].voices[].label">
+
+Voice display label.
+
+</ResponseField>
+
+## Voice API
+
+List system voices and the workspace's own cloned voices. Voices belonging to other workspaces are not returned.
+
+### List voices
+
+`GET /voices` returns a page of voices. The endpoint requires the `catalog:read` scope.
+
+<Request tabs="cURL">
+
+```bash
+curl "https://app.talkturo.com/api/v1/voices?voice_type=cloned&limit=25" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+A workspace with no cloned voices returns an empty page.
+
+<Response tabs="200">
+
+```json
+{
+  "data": [],
+  "next_cursor": null
+}
+```
+
+</Response>
+
+<ParamField query="provider" param-type="string">
+
+Filter by provider. Maximum 64 characters.
+
+</ParamField>
+
+<ParamField query="language" param-type="string">
+
+Filter by language. Maximum 32 characters.
+
+</ParamField>
+
+<ParamField query="voice_type" param-type="string" enum="system,cloned">
+
+Filter by voice type. Omit to include both system and cloned voices.
+
+</ParamField>
+
+<ParamField query="search" param-type="string">
+
+Search voice names case-insensitively. Maximum 200 characters. The characters `%` and `_` are matched literally.
+
+</ParamField>
+
+<ParamField query="limit" param-type="integer">
+
+Maximum number of voices to return, from 1 to 100. Defaults to 25.
+
+</ParamField>
+
+<ParamField query="cursor" param-type="string">
+
+Cursor returned in `next_cursor` by a previous request. The cursor is an opaque base64url encoding of `created_at|id`.
+
+</ParamField>
+
+<ResponseField name="data" field-type="array">
+
+Voices in the current page. Voice fields may be `null`.
+
+</ResponseField>
+
+<ResponseField name="data[].id">
+
+Voice record ID.
+
+</ResponseField>
+
+<ResponseField name="data[].voice_id">
+
+Voice ID to use in an assistant's `voice_id` field.
+
+</ResponseField>
+
+<ResponseField name="data[].provider">
+
+Voice provider.
+
+</ResponseField>
+
+<ResponseField name="data[].name">
+
+Voice name.
+
+</ResponseField>
+
+<ResponseField name="data[].description">
+
+Voice description.
+
+</ResponseField>
+
+<ResponseField name="data[].language">
+
+Voice language.
+
+</ResponseField>
+
+<ResponseField name="data[].preview_url">
+
+Voice preview URL.
+
+</ResponseField>
+
+<ResponseField name="data[].voice_model">
+
+Voice model.
+
+</ResponseField>
+
+<ResponseField name="data[].voice_type">
+
+`cloned` for the workspace's own recording, or `system` otherwise.
+
+</ResponseField>
+
+<ResponseField name="data[].own" field-type="boolean">
+
+Whether the voice belongs to the workspace rather than the catalogue.
+
+</ResponseField>
+
+<ResponseField name="data[].created_at">
+
+Voice creation time.
+
+</ResponseField>
+
+<ResponseField name="next_cursor" field-type="string | null">
+
+Cursor for the next page, or `null`.
+
+</ResponseField>
+
+## Errors
+
+Errors use an `error` object containing `code`, `message`, `request_id`, and `details`. Catalogue requests are logged and rate-limited.
+
+| HTTP status | Error code | Endpoint | When |
+|---|---|---|---|
+| 400 | `invalid_request` | List voices | The cursor was not issued by the API. The details identify `cursor` with the problem `This cursor is not one we issued.` |
+| 401 | `unauthorized` | All | The API key is missing or invalid. |
+| 403 | `missing_scope` | All | The key lacks `catalog:read`. |
+| 429 | `rate_limited` | All | The key has exhausted its hourly request allowance. The response includes `Retry-After`. |
+| 500 | `internal_error` | List voices | The voices could not be read. Try again. |
+
+## Endpoint summary
+
+| Method | Path | Scope | Purpose |
+|---|---|---|---|
+| GET | `/models` | `catalog:read` | List language model, transcriber, and realtime providers and models. |
+| GET | `/voices` | `catalog:read` | List system voices and the workspace's cloned voices. |

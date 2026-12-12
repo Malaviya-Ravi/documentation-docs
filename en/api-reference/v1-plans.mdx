@@ -1,0 +1,176 @@
+---
+title: Plans
+description: List plans for workspace contacts and notify the assistant when something a contact was waiting for is ready.
+---
+
+## Plans API
+
+Plans describe what the assistant has planned for the workspace's contacts.
+
+### List plans
+
+`GET /plans` requires the `plans:read` scope. The list is not paginated: it returns at most 100 plans per request, newest first. When `status` is omitted, only open plans with the `scheduled`, `waiting`, or `reopener_sent` status are returned.
+
+<Request tabs="cURL">
+
+```bash
+curl "https://app.talkturo.com/api/v1/plans?status=waiting" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+<ParamField query="status" param-type="string" enum="scheduled,waiting,reopener_sent,sending,sent,cancelled,expired,blocked">
+
+Filter plans by status:
+
+- `scheduled`: The plan is scheduled.
+- `waiting`: The plan is waiting for something.
+- `reopener_sent`: A reopener has been sent.
+- `sending`: The plan is being sent.
+- `sent`: The plan has been sent.
+- `cancelled`: The plan was cancelled.
+- `expired`: The plan expired.
+- `blocked`: The plan is blocked.
+
+</ParamField>
+
+<ParamField query="contact_id" param-type="UUID">
+
+Filter plans by contact.
+
+</ParamField>
+
+<Response tabs="200">
+
+```json
+{
+  "data": [
+    {
+      "id": "4c689bf0-58aa-47e6-9b32-758294a64d73",
+      "contact_id": "e1a6e020-6bc8-46f4-a217-164e1540e12e",
+      "kind": "follow_up",
+      "about": "Waiting for the requested quote from the sales team.",
+      "status": "waiting",
+      "due_at": null,
+      "created_at": "2026-12-12T10:00:00Z"
+    }
+  ]
+}
+```
+
+</Response>
+
+<ResponseField name="id">
+
+Plan ID.
+
+</ResponseField>
+
+<ResponseField name="contact_id">
+
+Contact ID.
+
+</ResponseField>
+
+<ResponseField name="kind">
+
+Plan kind.
+
+</ResponseField>
+
+<ResponseField name="about">
+
+What the plan is about. Nullable.
+
+</ResponseField>
+
+<ResponseField name="status">
+
+Plan status.
+
+</ResponseField>
+
+<ResponseField name="due_at">
+
+When the plan is due. Nullable.
+
+</ResponseField>
+
+<ResponseField name="created_at">
+
+When the plan was created.
+
+</ResponseField>
+
+### Mark a plan ready
+
+`POST /plans/{id}/ready` tells the assistant that something a contact was waiting for is ready. The assistant writes to the contact once. The endpoint requires the `plans:write` scope.
+
+<Request tabs="cURL">
+
+```bash
+curl -X POST "https://app.talkturo.com/api/v1/plans/4c689bf0-58aa-47e6-9b32-758294a64d73/ready" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: plan-ready-4c689bf0" \
+  -d '{"note":"The requested quote is ready."}'
+```
+
+</Request>
+
+<ParamField path="id" param-type="UUID" required="true">
+
+Plan ID.
+
+</ParamField>
+
+<ParamField header="Idempotency-Key" param-type="string">
+
+Optional key for the request. When sent, it must match `^[A-Za-z0-9:_.-]{1,100}$`. Replayed responses include the `Idempotent-Replayed` header.
+
+</ParamField>
+
+<ParamField body="note" param-type="string">
+
+What changed, for the assistant to read. The value is trimmed and must be at most 300 characters.
+
+</ParamField>
+
+The request body is strict. It accepts `note` and no other fields.
+
+A successful request returns `200`:
+
+<Response tabs="200">
+
+```json
+{
+  "id": "4c689bf0-58aa-47e6-9b32-758294a64d73",
+  "status": "scheduled"
+}
+```
+
+</Response>
+
+## Errors
+
+| Status | Code | Description |
+|---|---|---|
+| 400 | `invalid_status` | The status is not one of the eight supported values. |
+| 400 | `invalid_contact_id` | The `contact_id` is not a UUID. |
+| 400 | `invalid_body` | The body contains a field other than `note`, or the note is longer than 300 characters. |
+| 401 | `unauthorized` | Authentication failed. |
+| 403 | `missing_scope` | The API key does not have the required scope. |
+| 404 | `plan_not_found` | No plan with this ID exists in the workspace. |
+| 409 | `not_waiting` | The plan is not waiting for anything. |
+| 429 | `rate_limited` | The request exceeded the rate limit. |
+
+Requests are subject to a fixed clock-hour rate limit. Responses include `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset`; the reset value is an ISO timestamp. A `429` response also includes `Retry-After`.
+
+## Endpoint summary
+
+| Method | Path | Scope | Purpose |
+|---|---|---|---|
+| GET | `/plans` | `plans:read` | List plans for workspace contacts. |
+| POST | `/plans/{id}/ready` | `plans:write` | Tell the assistant that something a contact was waiting for is ready. |

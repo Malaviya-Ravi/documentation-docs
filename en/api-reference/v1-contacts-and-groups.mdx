@@ -1,0 +1,1128 @@
+---
+title: Contacts and Groups
+description: Manage contacts, groups, and group membership with the Talkturo public API, including contact filters, bulk membership changes, and errors.
+---
+
+## Contacts
+
+Contacts represent people in your workspace. Contact list and retrieval requests require the `contacts:read` scope; create, update, and delete requests require `contacts:write`.
+
+<Callout kind="info">
+
+Authenticate requests with a Bearer API key. Every POST request requires an `Idempotency-Key` containing 1 to 100 letters, digits, or the characters `:`, `_`, `.`, and `-`. PATCH and DELETE requests do not require this header.
+
+</Callout>
+
+### List contacts
+
+`GET /contacts` returns contacts in the workspace, excluding contacts that have been merged into another contact.
+
+<Request tabs="cURL" default-tab="1">
+
+```bash
+curl -X GET "https://app.talkturo.com/api/v1/contacts?limit=25" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+<Response tabs="200" default-tab="1">
+
+```json
+{
+  "data": [
+    {
+      "id": "9d12c4d8-4cbf-4a20-b8a2-4a3fe1d94b55",
+      "first_name": "Jane",
+      "last_name": "Chen",
+      "name": "Jane Chen",
+      "company_name": "Acme",
+      "email": "jane@acme.com",
+      "phone": "+491701234567",
+      "phone_raw": "+491701234567",
+      "phone_secondary": null,
+      "job_title": null,
+      "lead_status": null,
+      "source": null,
+      "timezone": null,
+      "preferred_contact_method": null,
+      "do_not_call": false,
+      "last_contacted_at": null,
+      "notes": null,
+      "custom_fields": {},
+      "tags": [],
+      "groups": [],
+      "created_at": "2026-02-18T10:15:00.000Z",
+      "updated_at": "2026-02-18T10:15:00.000Z"
+    }
+  ],
+  "next_cursor": null
+}
+```
+
+</Response>
+
+**Query parameters**
+
+<ParamField query="search" param-type="string">
+
+Case-insensitive search across `first_name`, `last_name`, `email`, and `phone`. Maximum 200 characters.
+
+</ParamField>
+
+<ParamField query="phone" param-type="string">
+
+Match the normalized phone using digits and `+`, or match the raw phone using the supplied text. Maximum 40 characters.
+
+</ParamField>
+
+<ParamField query="email" param-type="string">
+
+Exact, case-sensitive email match. Maximum 320 characters.
+
+</ParamField>
+
+<ParamField query="group_id" param-type="string">
+
+UUID of a group whose contacts to return.
+
+</ParamField>
+
+<ParamField query="lead_status" param-type="string">
+
+Exact lead status match. Maximum 64 characters.
+
+</ParamField>
+
+<ParamField query="do_not_call" param-type="string" enum="true,false">
+
+Filter by the do-not-call flag.
+
+</ParamField>
+
+<ParamField query="has_phone" param-type="string" enum="true,false">
+
+Use `true` to return contacts whose phone is not null, or `false` for contacts whose phone is null.
+
+</ParamField>
+
+<ParamField query="limit" param-type="string">
+
+Maximum results per page. Defaults to 25 and is capped at 100.
+
+</ParamField>
+
+<ParamField query="cursor" param-type="string">
+
+Opaque cursor returned by a previous list request.
+
+</ParamField>
+
+Errors: `400 invalid_request`, `500 internal_error`.
+
+### Create contact
+
+`POST /contacts` creates a contact or merges the supplied fields into an existing contact with a matching phone number.
+
+<Request tabs="cURL" default-tab="1">
+
+```bash
+curl -X POST "https://app.talkturo.com/api/v1/contacts" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Idempotency-Key: contact-jane-chen-001" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{
+    "first_name": "Jane",
+    "last_name": "Chen",
+    "phone": "+491701234567",
+    "email": "jane@acme.com",
+    "company_name": "Acme"
+  }'
+```
+
+</Request>
+
+<Response tabs="201" default-tab="1">
+
+```json
+{
+  "id": "9d12c4d8-4cbf-4a20-b8a2-4a3fe1d94b55",
+  "first_name": "Jane",
+  "last_name": "Chen",
+  "name": "Jane Chen",
+  "company_name": "Acme",
+  "email": "jane@acme.com",
+  "phone": "+491701234567",
+  "phone_raw": "+491701234567",
+  "phone_secondary": null,
+  "job_title": null,
+  "lead_status": null,
+  "source": null,
+  "timezone": null,
+  "preferred_contact_method": null,
+  "do_not_call": false,
+  "last_contacted_at": null,
+  "notes": null,
+  "custom_fields": {},
+  "tags": [],
+  "groups": [
+    {
+      "id": "cf0a39b7-fb48-4f72-a343-0fd628bc7b01",
+      "name": "All contacts"
+    }
+  ],
+  "created_at": "2026-02-18T10:15:00.000Z",
+  "updated_at": "2026-02-18T10:15:00.000Z",
+  "existing": false
+}
+```
+
+</Response>
+
+A new contact returns `201`; a matching existing contact returns `200` with `existing: true`. The response includes a `Location` header pointing to the contact.
+
+A phone number must normalize to a valid E.164 number with a country code. A `00` prefix is converted to `+`; a bare national number is rejected. On a match, sent fields are merged, tags are combined, and a supplied `custom_fields` value replaces the previous value. The source is rewritten.
+
+If `group_id` is omitted, the contact is added to the workspace's default group. If `campaign_id` is supplied, the response also includes `campaign_enrollment`. A `warning` field appears when a warning is produced.
+
+**Body parameters**
+
+<ParamField body="first_name" param-type="string" required="true">
+
+First name, 1 to 100 characters. Whitespace-only values are rejected.
+
+</ParamField>
+
+<ParamField body="last_name" param-type="string" required="true">
+
+Last name, 1 to 100 characters. Whitespace-only values are rejected.
+
+</ParamField>
+
+<ParamField body="phone" param-type="string" required="true">
+
+Phone number with country code, 1 to 40 characters.
+
+</ParamField>
+
+<ParamField body="email" param-type="string | null">
+
+Email, maximum 320 characters. The API does not validate its format.
+
+</ParamField>
+
+<ParamField body="phone_secondary" param-type="string | null">
+
+Secondary phone number, maximum 40 characters.
+
+</ParamField>
+
+<ParamField body="job_title" param-type="string | null">
+
+Job title, maximum 200 characters.
+
+</ParamField>
+
+<ParamField body="company_name" param-type="string | null">
+
+Company name, maximum 200 characters.
+
+</ParamField>
+
+<ParamField body="lead_status" param-type="string | null">
+
+Lead status, maximum 64 characters.
+
+</ParamField>
+
+<ParamField body="source" param-type="string | null">
+
+Source, maximum 64 characters. An unrecognized value becomes the default source and is retained as a tag.
+
+</ParamField>
+
+<ParamField body="timezone" param-type="string | null">
+
+Time zone, maximum 64 characters.
+
+</ParamField>
+
+<ParamField body="preferred_contact_method" param-type="string | null">
+
+Preferred contact method, maximum 32 characters.
+
+</ParamField>
+
+<ParamField body="do_not_call" param-type="boolean | null">
+
+Do-not-call flag. A `null` value is stored as `false`.
+
+</ParamField>
+
+<ParamField body="notes" param-type="string | null">
+
+Notes, maximum 10,000 characters.
+
+</ParamField>
+
+<ParamField body="custom_fields" param-type="object | null">
+
+Custom field values.
+
+</ParamField>
+
+<ParamField body="tags" param-type="array | null">
+
+Up to 50 strings, each at most 64 characters.
+
+</ParamField>
+
+<ParamField body="group_id" param-type="string | null">
+
+UUID of a group in the workspace. Defaults to the workspace's default group.
+
+</ParamField>
+
+<ParamField body="campaign_id" param-type="string | null">
+
+Campaign UUID. Supplying it also enrolls the contact in the campaign.
+
+</ParamField>
+
+<ParamField body="campaign_priority" param-type="integer | null">
+
+Campaign priority from 0 to 99.
+
+</ParamField>
+
+**Additional response fields**
+
+<ResponseField name="existing" field-type="boolean">
+
+Whether the phone matched an existing contact.
+
+</ResponseField>
+
+<ResponseField name="campaign_enrollment">
+
+Campaign enrollment information, returned when `campaign_id` was supplied.
+
+</ResponseField>
+
+<ResponseField name="warning">
+
+Warning returned when one was produced.
+
+</ResponseField>
+
+Unknown body fields are ignored. Errors: `400 invalid_request`, `500 internal_error`. Validation details for contact creation can use camelCase field names such as `firstName` and `groupId`.
+
+### Get contact
+
+`GET /contacts/{id}` returns a contact in the workspace. A contact that has been merged into another contact can still be retrieved by ID.
+
+<Request tabs="cURL" default-tab="1">
+
+```bash
+curl -X GET "https://app.talkturo.com/api/v1/contacts/9d12c4d8-4cbf-4a20-b8a2-4a3fe1d94b55" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+<Response tabs="200" default-tab="1">
+
+```json
+{
+  "id": "9d12c4d8-4cbf-4a20-b8a2-4a3fe1d94b55",
+  "first_name": "Jane",
+  "last_name": "Chen",
+  "name": "Jane Chen",
+  "company_name": "Acme",
+  "email": "jane@acme.com",
+  "phone": "+491701234567",
+  "phone_raw": "+491701234567",
+  "phone_secondary": null,
+  "job_title": null,
+  "lead_status": null,
+  "source": null,
+  "timezone": null,
+  "preferred_contact_method": null,
+  "do_not_call": false,
+  "last_contacted_at": null,
+  "notes": null,
+  "custom_fields": {},
+  "tags": [],
+  "groups": [],
+  "created_at": "2026-02-18T10:15:00.000Z",
+  "updated_at": "2026-02-18T10:15:00.000Z"
+}
+```
+
+</Response>
+
+<ParamField path="id" param-type="string" required="true">
+
+Contact UUID.
+
+</ParamField>
+
+Errors: `404 not_found` if the ID is invalid, missing, or belongs to another workspace.
+
+### Update contact
+
+`PATCH /contacts/{id}` updates at least one supplied field and returns the contact with its groups. Unknown fields are rejected.
+
+<Request tabs="cURL" default-tab="1">
+
+```bash
+curl -X PATCH "https://app.talkturo.com/api/v1/contacts/9d12c4d8-4cbf-4a20-b8a2-4a3fe1d94b55" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{"job_title": "Sales manager"}'
+```
+
+</Request>
+
+<Response tabs="200" default-tab="1">
+
+```json
+{
+  "id": "9d12c4d8-4cbf-4a20-b8a2-4a3fe1d94b55",
+  "first_name": "Jane",
+  "last_name": "Chen",
+  "name": "Jane Chen",
+  "company_name": "Acme",
+  "email": "jane@acme.com",
+  "phone": "+491701234567",
+  "phone_raw": "+491701234567",
+  "phone_secondary": null,
+  "job_title": "Sales manager",
+  "lead_status": null,
+  "source": null,
+  "timezone": null,
+  "preferred_contact_method": null,
+  "do_not_call": false,
+  "last_contacted_at": null,
+  "notes": null,
+  "custom_fields": {},
+  "tags": [],
+  "groups": [],
+  "created_at": "2026-02-18T10:15:00.000Z",
+  "updated_at": "2026-02-19T09:00:00.000Z"
+}
+```
+
+</Response>
+
+<ParamField path="id" param-type="string" required="true">
+
+Contact UUID.
+
+</ParamField>
+
+**Body parameters**
+
+<ParamField body="first_name" param-type="string">
+
+First name, 1 to 100 characters.
+
+</ParamField>
+
+<ParamField body="last_name" param-type="string">
+
+Last name, 1 to 100 characters.
+
+</ParamField>
+
+<ParamField body="phone" param-type="string | null">
+
+Phone number, maximum 40 characters. Unlike contact creation, this endpoint does not require a valid E.164 number.
+
+</ParamField>
+
+<ParamField body="email" param-type="string | null">
+
+Email, maximum 320 characters.
+
+</ParamField>
+
+<ParamField body="phone_secondary" param-type="string | null">
+
+Secondary phone number, maximum 40 characters.
+
+</ParamField>
+
+<ParamField body="job_title" param-type="string | null">
+
+Job title, maximum 200 characters.
+
+</ParamField>
+
+<ParamField body="company_name" param-type="string | null">
+
+Company name, maximum 200 characters.
+
+</ParamField>
+
+<ParamField body="lead_status" param-type="string | null">
+
+Lead status, maximum 64 characters.
+
+</ParamField>
+
+<ParamField body="source" param-type="string | null">
+
+Source, maximum 64 characters.
+
+</ParamField>
+
+<ParamField body="timezone" param-type="string | null">
+
+Time zone, maximum 64 characters.
+
+</ParamField>
+
+<ParamField body="preferred_contact_method" param-type="string | null">
+
+Preferred contact method, maximum 32 characters.
+
+</ParamField>
+
+<ParamField body="do_not_call" param-type="boolean | null">
+
+Do-not-call flag.
+
+</ParamField>
+
+<ParamField body="last_contacted_at" param-type="string | null">
+
+Last-contacted timestamp in datetime format.
+
+</ParamField>
+
+<ParamField body="notes" param-type="string | null">
+
+Notes, maximum 10,000 characters.
+
+</ParamField>
+
+<ParamField body="custom_fields" param-type="object | null">
+
+Custom field values.
+
+</ParamField>
+
+<ParamField body="tags" param-type="array | null">
+
+Up to 50 strings, each at most 64 characters.
+
+</ParamField>
+
+Errors: `400 invalid_request` for an empty or invalid body, `404 not_found`, `409 conflict` if another contact has the phone number, and `500 internal_error`.
+
+### Delete contact
+
+`DELETE /contacts/{id}` permanently deletes a contact.
+
+<Callout kind="alert">
+
+Deleting a contact also deletes its activities, group memberships, and campaign contact records. The request is refused while a live campaign is still about to call the contact.
+
+</Callout>
+
+<Request tabs="cURL" default-tab="1">
+
+```bash
+curl -X DELETE "https://app.talkturo.com/api/v1/contacts/9d12c4d8-4cbf-4a20-b8a2-4a3fe1d94b55" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r"
+```
+
+</Request>
+
+<Response tabs="204" default-tab="1">
+
+```text
+HTTP/1.1 204 No Content
+```
+
+</Response>
+
+<ParamField path="id" param-type="string" required="true">
+
+Contact UUID.
+
+</ParamField>
+
+A successful response has no body. Errors: `404 not_found`, `409 invalid_state` if a live campaign is still about to call the contact, and `500 internal_error`. For `invalid_state`, `meta.blocked` lists the affected `contactId`, `contactName`, and `campaignName` values.
+
+## Groups
+
+Groups organize contacts in a workspace. Listing groups and their contacts requires `groups:read`; creating groups and changing membership requires `groups:write`.
+
+### List groups
+
+`GET /groups` returns groups with their membership counts.
+
+<Request tabs="cURL" default-tab="1">
+
+```bash
+curl -X GET "https://app.talkturo.com/api/v1/groups?limit=25" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+<Response tabs="200" default-tab="1">
+
+```json
+{
+  "data": [
+    {
+      "id": "cf0a39b7-fb48-4f72-a343-0fd628bc7b01",
+      "name": "Sales leads",
+      "is_default": false,
+      "contacts": 0,
+      "created_at": "2026-02-18T10:15:00.000Z"
+    }
+  ],
+  "next_cursor": null
+}
+```
+
+</Response>
+
+<ParamField query="search" param-type="string">
+
+Case-insensitive substring match on the group name. Maximum 200 characters.
+
+</ParamField>
+
+<ParamField query="limit" param-type="string">
+
+Maximum results per page. Defaults to 25 and is capped at 100.
+
+</ParamField>
+
+<ParamField query="cursor" param-type="string">
+
+Opaque cursor returned by a previous list request.
+
+</ParamField>
+
+The `contacts` count includes memberships of merged-away contacts, so it can differ from the number returned by the group's contacts list. Errors: `400 invalid_request`, `500 internal_error`.
+
+### Create group
+
+`POST /groups` creates a group in the workspace.
+
+<Request tabs="cURL" default-tab="1">
+
+```bash
+curl -X POST "https://app.talkturo.com/api/v1/groups" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Idempotency-Key: group-sales-leads-001" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{"name": "Sales leads"}'
+```
+
+</Request>
+
+<Response tabs="201" default-tab="1">
+
+```json
+{
+  "id": "cf0a39b7-fb48-4f72-a343-0fd628bc7b01",
+  "name": "Sales leads",
+  "is_default": false,
+  "contacts": 0,
+  "created_at": "2026-02-18T10:15:00.000Z"
+}
+```
+
+</Response>
+
+<ParamField body="name" param-type="string" required="true">
+
+Group name, 1 to 200 characters. Whitespace-only values are rejected.
+
+</ParamField>
+
+The response includes a `Location` header pointing to the group. The request cannot set `is_default`.
+
+Errors: `400 invalid_request`, `409 conflict` if a group with the name already exists, and `500 internal_error`.
+
+### List a group's contacts
+
+`GET /groups/{id}/contacts` returns contacts in the group, excluding contacts that have been merged into another contact.
+
+<Request tabs="cURL" default-tab="1">
+
+```bash
+curl -X GET "https://app.talkturo.com/api/v1/groups/cf0a39b7-fb48-4f72-a343-0fd628bc7b01/contacts?limit=25" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+<Response tabs="200" default-tab="1">
+
+```json
+{
+  "data": [
+    {
+      "id": "9d12c4d8-4cbf-4a20-b8a2-4a3fe1d94b55",
+      "first_name": "Jane",
+      "last_name": "Chen",
+      "name": "Jane Chen",
+      "company_name": "Acme",
+      "email": "jane@acme.com",
+      "phone": "+491701234567",
+      "phone_raw": "+491701234567",
+      "phone_secondary": null,
+      "job_title": null,
+      "lead_status": null,
+      "source": null,
+      "timezone": null,
+      "preferred_contact_method": null,
+      "do_not_call": false,
+      "last_contacted_at": null,
+      "notes": null,
+      "custom_fields": {},
+      "tags": [],
+      "groups": [
+        {
+          "id": "cf0a39b7-fb48-4f72-a343-0fd628bc7b01",
+          "name": null
+        }
+      ],
+      "created_at": "2026-02-18T10:15:00.000Z",
+      "updated_at": "2026-02-18T10:15:00.000Z"
+    }
+  ],
+  "next_cursor": null
+}
+```
+
+</Response>
+
+<ParamField path="id" param-type="string" required="true">
+
+Group UUID.
+
+</ParamField>
+
+<ParamField query="limit" param-type="string">
+
+Maximum results per page. Defaults to 25 and is capped at 100.
+
+</ParamField>
+
+<ParamField query="cursor" param-type="string">
+
+Opaque cursor returned by a previous list request.
+
+</ParamField>
+
+Each returned contact's `groups` array contains only the requested group, with its `name` set to `null`. Other memberships are not included.
+
+Errors: `400 invalid_request`, `404 not_found`, `500 internal_error`.
+
+### Add contacts to a group
+
+`POST /groups/{id}/contacts` adds up to 1,000 contacts to a group and returns a result for each submitted ID.
+
+<Request tabs="cURL" default-tab="1">
+
+```bash
+curl -X POST "https://app.talkturo.com/api/v1/groups/cf0a39b7-fb48-4f72-a343-0fd628bc7b01/contacts" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Idempotency-Key: group-sales-leads-add-001" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{"contact_ids": ["9d12c4d8-4cbf-4a20-b8a2-4a3fe1d94b55"]}'
+```
+
+</Request>
+
+<Response tabs="200" default-tab="1">
+
+```json
+{
+  "added": 1,
+  "total": 1,
+  "results": [
+    {
+      "contact_id": "9d12c4d8-4cbf-4a20-b8a2-4a3fe1d94b55",
+      "result": "added"
+    }
+  ]
+}
+```
+
+</Response>
+
+<ParamField path="id" param-type="string" required="true">
+
+Group UUID.
+
+</ParamField>
+
+<ParamField body="contact_ids" param-type="array" required="true">
+
+Array of 1 to 1,000 contact UUIDs.
+
+</ParamField>
+
+<ResponseField name="added" field-type="number">
+
+Number of distinct contacts added.
+
+</ResponseField>
+
+<ResponseField name="total" field-type="number">
+
+Number of submitted IDs, including duplicates.
+
+</ResponseField>
+
+<ResponseField name="results" field-type="array">
+
+Result for each submitted ID, including duplicates.
+
+</ResponseField>
+
+<ResponseField name="results.contact_id" field-type="string">
+
+Submitted contact UUID.
+
+</ResponseField>
+
+<ResponseField name="results.result" field-type="string">
+
+One of `added`, `already_in_group`, or `not_found`.
+
+</ResponseField>
+
+Duplicate IDs are removed before the membership write, but remain in `total` and `results`. Errors: `400 invalid_request`, `404 not_found` for the group, and `500 internal_error`.
+
+### Remove contacts from a group
+
+`DELETE /groups/{id}/contacts` removes group memberships without deleting the contacts.
+
+<Request tabs="cURL" default-tab="1">
+
+```bash
+curl -X DELETE "https://app.talkturo.com/api/v1/groups/cf0a39b7-fb48-4f72-a343-0fd628bc7b01/contacts" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{"contact_ids": ["9d12c4d8-4cbf-4a20-b8a2-4a3fe1d94b55"]}'
+```
+
+</Request>
+
+<Response tabs="200" default-tab="1">
+
+```json
+{
+  "removed": 1,
+  "total": 1,
+  "results": [
+    {
+      "contact_id": "9d12c4d8-4cbf-4a20-b8a2-4a3fe1d94b55",
+      "result": "removed"
+    }
+  ]
+}
+```
+
+</Response>
+
+<ParamField path="id" param-type="string" required="true">
+
+Group UUID.
+
+</ParamField>
+
+<ParamField body="contact_ids" param-type="array" required="true">
+
+Array of 1 to 1,000 contact UUIDs.
+
+</ParamField>
+
+<ResponseField name="removed" field-type="number">
+
+Number of distinct submitted contacts in the workspace reported as removed.
+
+</ResponseField>
+
+<ResponseField name="total" field-type="number">
+
+Number of submitted IDs, including duplicates.
+
+</ResponseField>
+
+<ResponseField name="results" field-type="array">
+
+Result for each submitted ID, including duplicates.
+
+</ResponseField>
+
+<ResponseField name="results.contact_id" field-type="string">
+
+Submitted contact UUID.
+
+</ResponseField>
+
+<ResponseField name="results.result" field-type="string">
+
+Either `removed` or `not_found`.
+
+</ResponseField>
+
+A workspace contact is reported as `removed` even if it was not a member of the group. Duplicate IDs count once in `removed`, but remain in `total` and `results`.
+
+Errors: `400 invalid_request`, `404 not_found` for the group, and `500 internal_error`.
+
+## Contact fields
+
+Contact list, create, get, update, and group membership list responses use the following contact fields.
+
+<ResponseField name="id">
+
+Contact ID.
+
+</ResponseField>
+
+<ResponseField name="first_name">
+
+First name.
+
+</ResponseField>
+
+<ResponseField name="last_name">
+
+Last name.
+
+</ResponseField>
+
+<ResponseField name="name">
+
+First and last names joined with a space, or `null`.
+
+</ResponseField>
+
+<ResponseField name="company_name">
+
+Company name.
+
+</ResponseField>
+
+<ResponseField name="email">
+
+Email address.
+
+</ResponseField>
+
+<ResponseField name="phone">
+
+Normalized E.164 phone number when available; otherwise, the stored raw phone number.
+
+</ResponseField>
+
+<ResponseField name="phone_raw">
+
+Stored raw phone number.
+
+</ResponseField>
+
+<ResponseField name="phone_secondary">
+
+Secondary phone number.
+
+</ResponseField>
+
+<ResponseField name="job_title">
+
+Job title.
+
+</ResponseField>
+
+<ResponseField name="lead_status">
+
+Lead status.
+
+</ResponseField>
+
+<ResponseField name="source">
+
+Contact source.
+
+</ResponseField>
+
+<ResponseField name="timezone">
+
+Time zone.
+
+</ResponseField>
+
+<ResponseField name="preferred_contact_method">
+
+Preferred contact method.
+
+</ResponseField>
+
+<ResponseField name="do_not_call" field-type="boolean">
+
+Whether the stored do-not-call value is `true`. Other stored values return `false`.
+
+</ResponseField>
+
+<ResponseField name="last_contacted_at">
+
+Last-contacted timestamp.
+
+</ResponseField>
+
+<ResponseField name="notes">
+
+Contact notes.
+
+</ResponseField>
+
+<ResponseField name="custom_fields" field-type="object">
+
+Custom field values. Defaults to an empty object.
+
+</ResponseField>
+
+<ResponseField name="tags" field-type="array">
+
+Contact tags. Defaults to an empty array.
+
+</ResponseField>
+
+<ResponseField name="groups" field-type="array">
+
+Groups associated with the contact. Each entry contains `id` and `name`.
+
+</ResponseField>
+
+<ResponseField name="groups.id">
+
+Group ID.
+
+</ResponseField>
+
+<ResponseField name="groups.name">
+
+Group name. The group contacts list returns `null` for this field.
+
+</ResponseField>
+
+<ResponseField name="created_at">
+
+Creation timestamp.
+
+</ResponseField>
+
+<ResponseField name="updated_at">
+
+Last update timestamp.
+
+</ResponseField>
+
+## Group fields
+
+Group list and create responses use the following fields.
+
+<ResponseField name="id">
+
+Group ID.
+
+</ResponseField>
+
+<ResponseField name="name">
+
+Group name.
+
+</ResponseField>
+
+<ResponseField name="is_default" field-type="boolean">
+
+Whether the stored default-group value is `true`.
+
+</ResponseField>
+
+<ResponseField name="contacts" field-type="number">
+
+Membership count in the group list. A newly created group returns `0`.
+
+</ResponseField>
+
+<ResponseField name="created_at">
+
+Creation timestamp.
+
+</ResponseField>
+
+## Pagination
+
+List responses contain `data` and `next_cursor`.
+
+<ResponseField name="data" field-type="array">
+
+Contacts or groups in the current page.
+
+</ResponseField>
+
+<ResponseField name="next_cursor" field-type="string | null">
+
+Opaque cursor for the next page, or `null` when no next cursor is returned.
+
+</ResponseField>
+
+Pass `next_cursor` as the `cursor` query parameter to request the next page. Results are ordered by `created_at` descending, with null timestamps last, then by `id` descending.
+
+The default `limit` is 25. Values above 100 are capped at 100, fractional values are rounded down, and non-numeric values or values below 1 use the default. An invalid cursor returns `400 invalid_request`.
+
+## Errors
+
+Errors use an `error` object containing `code`, `message`, `request_id`, and `details`. The `details` array is present even when empty. Validation errors include up to 20 field and problem entries.
+
+The following errors can occur before any endpoint handler runs:
+
+| HTTP status | Code | Meaning |
+| --- | --- | --- |
+| 400 | `idempotency_key_required` | A POST request has a missing or malformed idempotency key. |
+| 401 | `unauthorized` | The Bearer key is missing, malformed, invalid, expired, or switched off. |
+| 403 | `missing_scope` | The key lacks the required scope. |
+| 409 | `idempotency_key_reused` | The key was previously used for a different request. |
+| 409 | `conflict` | The first request with the idempotency key is still running. Retry shortly. |
+| 429 | `rate_limited` | The key has used its hourly request allowance. The response includes `Retry-After`. |
+| 500 | `internal_error` | The request could not be counted, or an unexpected error occurred. |
+
+Endpoint-specific errors are listed with each endpoint above. Successful idempotent replays include the `Idempotent-Replayed` response header.
+
+## Endpoint summary
+
+| Method | Path | Scope | Success |
+| --- | --- | --- | --- |
+| GET | `/contacts` | `contacts:read` | 200 |
+| POST | `/contacts` | `contacts:write` | 201 for a new contact; 200 for an existing contact |
+| GET | `/contacts/{id}` | `contacts:read` | 200 |
+| PATCH | `/contacts/{id}` | `contacts:write` | 200 |
+| DELETE | `/contacts/{id}` | `contacts:write` | 204 |
+| GET | `/groups` | `groups:read` | 200 |
+| POST | `/groups` | `groups:write` | 201 |
+| GET | `/groups/{id}/contacts` | `groups:read` | 200 |
+| POST | `/groups/{id}/contacts` | `groups:write` | 200 |
+| DELETE | `/groups/{id}/contacts` | `groups:write` | 200 |

@@ -1,0 +1,434 @@
+---
+title: Nachrichten und Vorlagen
+description: Senden und rufen Sie WhatsApp-Nachrichten ab und listen Sie genehmigte Utility-Vorlagen mit der öffentlichen Talkturo-API auf.
+---
+
+## Nachrichten-API
+
+Senden Sie WhatsApp-Nachrichten mit `messages:send` und rufen Sie sie mit `messages:read` ab. Authentifizieren Sie Anfragen mit einem Workspace-API-Schlüssel im Header `Authorization: Bearer`.
+
+### Nachricht senden
+
+`POST /messages` sendet eine Textnachricht oder eine genehmigte Utility-Vorlage an einen Kontakt im Workspace. Übergeben Sie genau eines der Felder `text` oder `template`.
+
+<Request tabs="cURL">
+
+```bash
+curl -X POST "https://app.talkturo.com/api/v1/messages" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Idempotency-Key: message-2026-01" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{
+    "contact_id": "ab67e80e-4705-47d5-a94d-2c717b214f4c",
+    "text": "Your appointment is confirmed for tomorrow."
+  }'
+```
+
+</Request>
+
+<Response tabs="201">
+
+```json
+{
+  "id": "7be4934a-5ae5-4898-88b9-8505cf63f9ad",
+  "status": "sent",
+  "replay": false
+}
+```
+
+</Response>
+
+<Callout kind="info">
+
+Textnachrichten sind nur innerhalb des 24-Stunden-Fensters des Kontakts verfügbar. Senden Sie außerhalb dieses Fensters eine genehmigte Utility-Vorlage.
+
+</Callout>
+
+<Callout kind="alert">
+
+Hat ein Kontakt STOP gesendet oder wurde er vom Team blockiert, kann nur der Kontakt selbst durch START oder eine Person im Team die Einwilligung erneut erteilen, niemals ein sendendes System.
+
+</Callout>
+
+<ParamField header="Idempotency-Key" param-type="string" required="true">
+
+Eindeutiger Schlüssel für diese Nachricht mit 1 bis 100 Buchstaben, Ziffern oder den Zeichen `:`, `_`, `.` und `-`. Wird der Schlüssel mit demselben Body erneut verwendet, gibt der Endpunkt das Ergebnis der ersten Anfrage zurück, ohne die Nachricht doppelt zu senden. Die Wiederverwendung mit einem anderen Body gibt `409 idempotency_key_reused` zurück. Antworten auf wiederholte Anfragen enthalten den Header `Idempotent-Replayed`.
+
+</ParamField>
+
+<ParamField body="contact_id" param-type="string" required="true">
+
+UUID des Kontakts.
+
+</ParamField>
+
+<ParamField body="assistant_id" param-type="string | null">
+
+UUID des Assistenten, dessen WhatsApp-Nummer die Nachricht sendet. Erforderlich, wenn der Workspace mehr als eine WhatsApp-Nummer hat.
+
+</ParamField>
+
+<ParamField body="text" param-type="string">
+
+Nachrichtentext mit 1 bis 4096 Zeichen. Übergeben Sie entweder `text` oder `template`, nicht beide Felder.
+
+</ParamField>
+
+<ParamField body="template" param-type="object">
+
+Genehmigte Utility-Vorlage. Übergeben Sie entweder `template` oder `text`, nicht beide Felder.
+
+</ParamField>
+
+<ParamField body="template.name" param-type="string" required="true">
+
+Name der Vorlage mit 1 bis 512 Zeichen.
+
+</ParamField>
+
+<ParamField body="template.language" param-type="string" required="true">
+
+Sprachcode der Vorlage mit 2 bis 16 Zeichen.
+
+</ParamField>
+
+<ParamField body="template.variables" param-type="object">
+
+Variablenwerte der Vorlage als Zeichenfolgen. Jeder Wert hat höchstens 1024 Zeichen. Der Standardwert ist ein leeres Objekt.
+
+</ParamField>
+
+<ParamField body="consent" param-type="object">
+
+Informationen zur Einwilligung, die übergeben werden, wenn der Kontakt dem Empfang von Nachrichten zugestimmt hat.
+
+</ParamField>
+
+<ParamField body="consent.evidence" param-type="string" required="true">
+
+Nachweis der Einwilligung mit 1 bis 500 Zeichen.
+
+</ParamField>
+
+Unbekannte Schlüssel im Anfrage-Body, in `template` oder in `consent` werden abgelehnt.
+
+Ein neuer erfolgreicher Versand gibt `201` zurück, eine Wiederholung eines erfolgreichen Versands `200`. Der Endpunkt gibt `202` zurück, während eine Nachricht noch gesendet wird oder ihr Ergebnis unbekannt ist, `422`, wenn die Versandrichtlinie sie ablehnt, und `502`, wenn WhatsApp sie nicht senden kann.
+
+<ResponseField name="id">
+
+Nachrichten-ID.
+
+</ResponseField>
+
+<ResponseField name="status" field-type="string">
+
+Einer der Werte `sent`, `sending`, `unknown`, `refused` oder `failed`.
+
+</ResponseField>
+
+<ResponseField name="replay" field-type="boolean">
+
+Gibt an, ob die Antwort aus einer wiederholten Anfrage stammt.
+
+</ResponseField>
+
+<ResponseField name="refusal" field-type="object">
+
+Vorhanden, wenn die Versandrichtlinie die Nachricht ablehnt. Siehe [Ablehnungscodes](#ablehnungscodes).
+
+</ResponseField>
+
+<ResponseField name="refusal.code" field-type="string">
+
+Ablehnungscode.
+
+</ResponseField>
+
+<ResponseField name="refusal.reason" field-type="string">
+
+Lesbare Erklärung der Ablehnung.
+
+</ResponseField>
+
+<ResponseField name="refusal.retry_after" field-type="string | null">
+
+ISO-Zeitstempel, ab dem dieselbe Nachricht erneut versucht werden darf, wenn die Sperre von selbst aufgehoben wird, oder `null`.
+
+</ResponseField>
+
+<ResponseField name="refusal.needs_person" field-type="boolean">
+
+Gibt an, ob eine Person im Unternehmen über das weitere Vorgehen entscheiden muss.
+
+</ResponseField>
+
+<ResponseField name="failure" field-type="object">
+
+Vorhanden, wenn WhatsApp die Nachricht nicht senden kann. Siehe [Fehlercodes](#fehlercodes).
+
+</ResponseField>
+
+<ResponseField name="failure.code" field-type="string">
+
+Fehlercode des WhatsApp-Anbieters.
+
+</ResponseField>
+
+<ResponseField name="failure.retryable" field-type="boolean">
+
+Gibt an, ob dieselbe Anfrage erneut versucht werden darf.
+
+</ResponseField>
+
+### Nachricht abrufen
+
+`GET /messages/{id}` gibt eine Nachricht im Workspace des Schlüssels zurück.
+
+<Request tabs="cURL">
+
+```bash
+curl "https://app.talkturo.com/api/v1/messages/7be4934a-5ae5-4898-88b9-8505cf63f9ad" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+<Response tabs="200">
+
+```json
+{
+  "id": "7be4934a-5ae5-4898-88b9-8505cf63f9ad",
+  "contact_id": "ab67e80e-4705-47d5-a94d-2c717b214f4c",
+  "status": "sent",
+  "kind": "text",
+  "template": null,
+  "created_at": "2026-01-15T10:00:00Z",
+  "sent_at": "2026-01-15T10:00:01Z",
+  "refusal": null,
+  "failure": null
+}
+```
+
+</Response>
+
+<ParamField path="id" param-type="string" required="true">
+
+UUID der Nachricht. Eine ungültige UUID oder eine ID außerhalb des Workspace gibt `404 message_not_found` zurück.
+
+</ParamField>
+
+<ResponseField name="id">
+
+Nachrichten-ID.
+
+</ResponseField>
+
+<ResponseField name="contact_id" field-type="string | null">
+
+Kontakt-ID oder `null`.
+
+</ResponseField>
+
+<ResponseField name="status" field-type="string">
+
+Einer der Werte `sending`, `sent`, `delivered`, `read`, `failed`, `refused` oder `unknown`. Eine Nachricht bleibt auf `sending`, bis der Anbieter sie übernimmt. Danach durchläuft sie `sent`, `delivered` und `read`, sobald WhatsApp diese Zustände meldet.
+
+</ResponseField>
+
+<ResponseField name="kind" field-type="string">
+
+Nachrichtenart: `text` oder `template`.
+
+</ResponseField>
+
+<ResponseField name="template" field-type="object | null">
+
+Informationen zur Vorlage oder `null` bei einer Textnachricht.
+
+</ResponseField>
+
+<ResponseField name="template.name">
+
+Name der Vorlage.
+
+</ResponseField>
+
+<ResponseField name="template.language">
+
+Sprachcode der Vorlage.
+
+</ResponseField>
+
+<ResponseField name="created_at" field-type="string">
+
+Erstellungszeitpunkt als ISO-Zeitstempel.
+
+</ResponseField>
+
+<ResponseField name="sent_at" field-type="string | null">
+
+Versandzeitpunkt als ISO-Zeitstempel oder `null`.
+
+</ResponseField>
+
+<ResponseField name="refusal" field-type="object | null">
+
+Informationen zur Ablehnung oder `null`. Das Objekt enthält `code`, `reason`, `retry_after` und `needs_person`. Siehe [Ablehnungscodes](#ablehnungscodes).
+
+</ResponseField>
+
+<ResponseField name="failure" field-type="object | null">
+
+Informationen zum Fehler oder `null`. Das Objekt enthält `code` und `retryable`. Siehe [Fehlercodes](#fehlercodes).
+
+</ResponseField>
+
+## Vorlagen-API
+
+Listen Sie genehmigte, versandfähige WhatsApp-Utility-Vorlagen mit `templates:read` auf. Marketingvorlagen werden von einer Person versendet, nicht über diesen Endpunkt.
+
+### Vorlagen auflisten
+
+`GET /templates` gibt die Utility-Vorlagen zurück, die ein externer Absender senden darf.
+
+<Request tabs="cURL">
+
+```bash
+curl "https://app.talkturo.com/api/v1/templates?language=en" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+<Response tabs="200">
+
+```json
+{
+  "connected": false,
+  "templates": []
+}
+```
+
+</Response>
+
+<ParamField query="language" param-type="string" enum="en,de">
+
+Filtert Vorlagen nach Sprache. Andere Werte geben `400 invalid_request` zurück.
+
+</ParamField>
+
+<ResponseField name="connected" field-type="boolean">
+
+Gibt an, ob der Workspace ein verbundenes WhatsApp-Konto hat. Bei `false` ist `templates` leer.
+
+</ResponseField>
+
+<ResponseField name="templates" field-type="array">
+
+Genehmigte, versandfähige Utility-Vorlagen. Vorlagen, die einen Wert erfordern, den die API nicht empfangen kann, werden ausgelassen.
+
+</ResponseField>
+
+<ResponseField name="templates[].name">
+
+Name der Vorlage.
+
+</ResponseField>
+
+<ResponseField name="templates[].language">
+
+Exakter Sprachcode der Vorlage, zum Beispiel `en_US` oder `de`.
+
+</ResponseField>
+
+<ResponseField name="templates[].category">
+
+Kategorie der Vorlage.
+
+</ResponseField>
+
+<ResponseField name="templates[].body">
+
+Text der Vorlage.
+
+</ResponseField>
+
+<ResponseField name="templates[].variables" field-type="array">
+
+Variablen, deren Werte der Aufrufende übergibt.
+
+</ResponseField>
+
+<ResponseField name="templates[].variables[].key">
+
+Schlüssel der Variable.
+
+</ResponseField>
+
+<ResponseField name="templates[].variables[].example">
+
+Beispielwert der Variable.
+
+</ResponseField>
+
+<ResponseField name="templates[].variables[].max_length">
+
+Maximale Länge des Variablenwerts.
+
+</ResponseField>
+
+<ResponseField name="templates[].filled_by_talkturo" field-type="array">
+
+Schlüssel von Variablen, die Talkturo ausfüllt, zum Beispiel den Vornamen des Kontakts oder den Namen des Workspace.
+
+</ResponseField>
+
+## Ablehnungscodes
+
+Ein abgelehnter Versand gibt `422` mit einem `refusal`-Objekt anstelle des standardmäßigen Fehlerobjekts zurück.
+
+| Code | Bedeutung |
+|---|---|
+| `consent_withdrawn` | Der Kontakt hat die Einwilligung für Utility-Nachrichten an diese Nummer widerrufen. |
+| `recipient_blocked` | Der Empfänger ist blockiert. |
+| `window_closed` | Das Nachrichtenfenster ist geschlossen. |
+| `outside_reply_hours` | Der Versand liegt außerhalb der Antwortzeiten. `retry_after` gibt an, wann der Versand wieder erlaubt ist. |
+| `opt_out_confirmation_not_bound` | Die Abmeldebestätigung ist nicht zugeordnet. |
+| `invalid_request` | Die Versandrichtlinie hat die Anfrage als ungültig abgelehnt. |
+
+## Fehlercodes
+
+Ein WhatsApp-Fehler gibt `502` mit einem `failure`-Objekt anstelle des standardmäßigen Fehlerobjekts zurück. Prüfen Sie `failure.retryable`, um festzustellen, ob dieselbe Anfrage erneut versucht werden darf.
+
+Die Fehlercodes des Anbieters sind `window_closed`, `undeliverable`, `payment_missing`, `ecosystem_limit`, `spam_rate_limit`, `throughput_limit`, `pair_rate_limit`, `template_params`, `template_missing_at_provider`, `template_paused`, `number_not_registered`, `account_restricted`, `token_invalid`, `invalid_parameter` und `unknown`.
+
+## Fehler
+
+Standardfehler verwenden ein `error`-Objekt mit `code`, `message`, `request_id` und `details`. Ablehnungen und WhatsApp-Fehler verwenden die oben beschriebenen Antwortobjekte.
+
+| HTTP-Status | Fehlercode | Endpunkt | Wann |
+|---|---|---|---|
+| 400 | `invalid_request` | Nachricht senden | Der Body ist ungültig, enthält unbekannte Schlüssel oder enthält nicht genau eines der Felder `text` und `template`. |
+| 400 | `idempotency_key_required` | Nachricht senden | Der Header `Idempotency-Key` fehlt oder ist ungültig. |
+| 400 | `invalid_request` | Vorlagen auflisten | `language` ist weder `en` noch `de`. |
+| 401 | `unauthorized` | Alle | Der API-Schlüssel fehlt oder ist ungültig. |
+| 403 | `missing_scope` | Alle | Dem Schlüssel fehlt der erforderliche Scope. |
+| 404 | `contact_not_found` | Nachricht senden | Der Kontakt befindet sich nicht im Workspace. |
+| 404 | `message_not_found` | Nachricht abrufen | Die ID ist ungültig oder die Nachricht befindet sich nicht im Workspace. |
+| 409 | `idempotency_key_reused` | Nachricht senden | Der Idempotenzschlüssel wurde mit einem anderen Body verwendet. |
+| 422 | `contact_has_no_phone` | Nachricht senden | Der Kontakt hat keine Telefonnummer, die eine WhatsApp-Nachricht empfangen kann. |
+| 422 | `no_whatsapp_number` | Nachricht senden | Der Assistent oder Workspace hat keine aktive WhatsApp-Nummer. |
+| 422 | `assistant_required` | Nachricht senden | Der Workspace hat mehr als eine WhatsApp-Nummer und die Anfrage erfordert `assistant_id`. |
+| 429 | `rate_limited` | Alle | Das stündliche Anfragelimit des Schlüssels ist ausgeschöpft. Die Antwort enthält `Retry-After`. |
+| 500 | `internal_error` | Vorlagen auflisten | Die Vorlagen konnten nicht gelesen werden. Versuchen Sie es erneut. |
+
+## Endpunktübersicht
+
+| Methode | Pfad | Scope | Zweck |
+|---|---|---|---|
+| POST | `/messages` | `messages:send` | Eine WhatsApp-Textnachricht oder Utility-Vorlage senden. |
+| GET | `/messages/{id}` | `messages:read` | Eine Nachricht und ihren Status abrufen. |
+| GET | `/templates` | `templates:read` | Genehmigte, versandfähige Utility-Vorlagen auflisten. |

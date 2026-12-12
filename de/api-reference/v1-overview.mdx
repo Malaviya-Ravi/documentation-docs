@@ -1,0 +1,209 @@
+---
+title: Öffentliche API – Übersicht
+description: Authentifizieren Sie sich mit einem Workspace-API-Schlüssel und nutzen Sie Scopes, Pagination, Ratenlimits und Fehlerbehandlung der öffentlichen Talkturo API.
+---
+
+## Basis-URL
+
+Senden Sie Anfragen an die öffentliche API an die Produktions-Basis-URL:
+
+```text
+https://app.talkturo.com/api/v1
+```
+
+Das Präfix `/api/v1` kennzeichnet die öffentliche versionierte API. Hängen Sie einen Endpunktpfad an die Basis-URL an.
+
+## Authentifizierung und Scopes
+
+Authentifizieren Sie Anfragen mit einem Workspace-API-Schlüssel im `Authorization`-Header. Der Schlüssel bestimmt den Workspace für die Anfrage.
+
+<ParamField header="Authorization" param-type="string" required="true">
+
+Bearer-Workspace-API-Schlüssel. Schlüssel beginnen mit `tk_live_` oder `tk_test_`.
+
+</ParamField>
+
+Schlüssel gewähren Zugriff über Scopes. Ein Schlüssel kann einen exakten Scope, einen Präfix-Wildcard wie `calls:*` oder den Wildcard `*` für alle Scopes enthalten. Die [Scope-Referenz](#scope-referenz) listet die verfügbaren Scopes auf.
+
+## Ratenlimits
+
+Ratenlimits verwenden ein festes Zeitfenster pro Kalenderstunde. Der Standardwert beträgt 1.000 Anfragen pro Stunde und Schlüssel, der Höchstwert 100.000 Anfragen pro Stunde.
+
+Antworten enthalten nach der Ratenlimitprüfung die folgenden Header:
+
+<ResponseField name="X-RateLimit-Limit">
+
+Das Anfragelimit für die aktuelle Kalenderstunde.
+
+</ResponseField>
+
+<ResponseField name="X-RateLimit-Remaining">
+
+Die Anzahl der verbleibenden Anfragen im aktuellen Zeitfenster.
+
+</ResponseField>
+
+<ResponseField name="X-RateLimit-Reset">
+
+Der Zeitpunkt der Rücksetzung als ISO-Zeitstempel, zum Beispiel `2026-12-12T15:00:00.000Z`. Dieser Wert ist keine Anzahl von Sekunden.
+
+</ResponseField>
+
+<ResponseField name="Retry-After">
+
+Bei einer `429 rate_limited`-Antwort die Anzahl der Sekunden bis zur Rücksetzung des Zeitfensters.
+
+</ResponseField>
+
+Fehlgeschlagene Authentifizierungen und Scope-Prüfungen verbrauchen keinen Platz im Ratenlimit. Erneut ausgegebene Antworten zählen zum Limit.
+
+## Pagination
+
+Paginierte Listen geben in der Regel ein `data`-Array und einen `next_cursor` zurück. Übergeben Sie den zurückgegebenen Cursor unverändert, um die nächste Seite abzurufen. Ein Cursor mit dem Wert `null` kennzeichnet die letzte Seite.
+
+<ParamField query="limit" param-type="integer">
+
+Maximale Anzahl der Ergebnisse pro Seite. Der Standardwert ist `25`, der unterstützte Bereich reicht von `1` bis `100`.
+
+</ParamField>
+
+<ParamField query="cursor" param-type="string">
+
+Opaker Cursor, der von der vorherigen Seite zurückgegeben wurde. Der Standard-Cursor ist als `base64url(created_at|id)` kodiert.
+
+</ParamField>
+
+<ResponseField name="data" field-type="array">
+
+Ergebnisse der aktuellen Seite.
+
+</ResponseField>
+
+<ResponseField name="next_cursor">
+
+Cursor für die nächste Seite oder `null` auf der letzten Seite.
+
+</ResponseField>
+
+Einige Listen verwenden einen Zeitstempel-Cursor oder eine andere Antwortstruktur und folgen nicht diesen Pagination-Konventionen. Auch die Validierung von `limit` unterscheidet sich: Einige Listen begrenzen Werte über `100` und verwenden für Werte unter `1` den Standardwert, während andere bei einem Wert außerhalb des Bereichs `400 invalid_request` zurückgeben.
+
+## Idempotenz
+
+Fügen Sie POST-Anfragen einen `Idempotency-Key`-Header hinzu, um den Vorgang bei erneuten Versuchen zu identifizieren.
+
+<ParamField header="Idempotency-Key" param-type="string" required="true">
+
+Ein Wert, der dem Muster `^[A-Za-z0-9:_.-]{1,100}$` entspricht.
+
+</ParamField>
+
+Bei der standardmäßigen Idempotenzbehandlung gibt ein erneuter Versuch einer abgeschlossenen Anfrage mit demselben Schlüssel und Body den gespeicherten Status und Body zurück. Die erneut ausgegebene Antwort enthält den folgenden Header:
+
+<ResponseField name="Idempotent-Replayed">
+
+Auf `true` gesetzt, wenn eine gespeicherte Antwort erneut ausgegeben wird.
+
+</ResponseField>
+
+Die Wiederverwendung eines Schlüssels mit einem anderen Body gibt `409 idempotency_key_reused` zurück. Wenn eine Anfrage mit demselben Schlüssel und Body noch läuft, kann ein erneuter Versuch `409 conflict` zurückgeben.
+
+## Anfrage-IDs
+
+Antworten enthalten einen `X-Request-Id`-Header mit `req_` gefolgt von 32 hexadezimalen Zeichen. Standard-Fehlerantworten enthalten denselben Wert in `error.request_id`.
+
+<ResponseField name="X-Request-Id" param-type="string">
+
+Kennung der Anfrage, zum Beispiel `req_8f14e45fceea167a5a36dedd4bea2543`.
+
+</ResponseField>
+
+Antworten auf signierte Aufzeichnungslinks bilden eine Ausnahme und enthalten diesen Header nicht.
+
+## Fehler
+
+Standardfehler verwenden die Struktur `{ error: { code, message, request_id, details } }`.
+
+<ResponseField name="error.code">
+
+Maschinenlesbarer Fehlercode.
+
+</ResponseField>
+
+<ResponseField name="error.message">
+
+Menschenlesbare Beschreibung des Fehlers.
+
+</ResponseField>
+
+<ResponseField name="error.request_id">
+
+Anfragekennung entsprechend `X-Request-Id`.
+
+</ResponseField>
+
+<ResponseField name="error.details" field-type="array">
+
+Zusätzliche Fehlerdetails. Validierungsfehler können bis zu 20 Objekte mit `field` und `problem` enthalten.
+
+</ResponseField>
+
+Einige Antworten verwenden eine andere Struktur. Ablehnungen und Zustellungsfehler von Nachrichten geben `refusal`- oder `failure`-Objekte zurück. Fehler von signierten Aufzeichnungslinks enthalten weder `request_id` noch `details`.
+
+### Fehlercodes und HTTP-Statuscodes
+
+| Code | HTTP-Status | Bedeutung |
+|---|---:|---|
+| `invalid_request` | 400 | Der Body oder die Abfrage ist ungültig. |
+| `idempotency_key_required` | 400 | Der Idempotenzschlüssel fehlt oder ist ungültig. |
+| `invalid_body` | 400 | Legacy-Code für einen ungültigen Body. |
+| `invalid_status` | 400 | Legacy-Code für einen ungültigen Status. |
+| `invalid_contact_id` | 400 | Legacy-Code für eine ungültige Kontakt-ID. |
+| `invalid_number` | 400 | Legacy-Code für eine ungültige Nummer. |
+| `unauthorized` | 401 | Die Authentifizierung ist fehlgeschlagen. |
+| `invalid_signature` | 401 | Eine Signatur eines Aufzeichnungslinks ist ungültig. |
+| `link_expired` | 401, 410 | Ein Aufzeichnungslink ist abgelaufen. Signierte Links geben `401` zurück; der Legacy-Codekatalog führt auch `410` auf. |
+| `missing_scope` | 403 | Dem Schlüssel fehlt der erforderliche Scope. |
+| `not_found` | 404 | Die angeforderte Ressource wurde im Workspace nicht gefunden. |
+| `plan_not_found` | 404 | Legacy-Code für einen nicht gefundenen Plan. |
+| `assistant_not_found` | 404 | Legacy-Code für einen nicht gefundenen Assistenten. |
+| `contact_not_found` | 404 | Legacy-Code für einen nicht gefundenen Kontakt. |
+| `call_not_found` | 404 | Der Anruf wurde nicht gefunden. |
+| `message_not_found` | 404 | Die Nachricht wurde nicht gefunden. |
+| `recording_not_found` | 404 | Die Aufzeichnung wurde nicht gefunden. |
+| `conflict` | 409 | Die Anfrage steht im Konflikt mit einer vorhandenen Ressource oder einem laufenden Vorgang. |
+| `idempotency_key_reused` | 409 | Der Idempotenzschlüssel wurde mit einem anderen Body verwendet. |
+| `invalid_state` | 409, 422 | Der Vorgang ist im aktuellen Zustand nicht zulässig. |
+| `not_waiting` | 409 | Legacy-Code für einen Plan, der nicht wartet. |
+| `idempotency_conflict` | 409 | Legacy-Code für einen Idempotenzkonflikt. |
+| `insufficient_credits` | 422 | Der Workspace verfügt nicht über genügend Guthaben für den Anruf. |
+| `verification_required` | 422 | Der Eigentümer hat die Identitätsprüfung nicht abgeschlossen. |
+| `contact_blocked` | 422 | Legacy-Code für einen blockierten Kontakt. |
+| `contact_has_no_phone` | 422 | Legacy-Code für einen Kontakt ohne Telefonnummer. |
+| `no_whatsapp_number` | 422 | Es ist keine WhatsApp-Nummer verfügbar. |
+| `assistant_required` | 422 | Ein Assistent ist erforderlich. |
+| `rate_limited` | 429 | Das stündliche Anfragelimit wurde erreicht. |
+| `too_many_live_calls` | 429 | Legacy-Code für zu viele laufende Anrufe. |
+| `internal_error` | 500 | Ein interner Fehler ist aufgetreten. Verwenden Sie die Anfrage-ID, wenn Sie den Fehler melden. |
+| `dial_failed` | 502 | Legacy-Code für einen fehlgeschlagenen Anrufaufbau. |
+| `recording_unavailable` | 503 | Die Aufzeichnung ist nicht verfügbar. |
+
+## Scope-Referenz
+
+| Scope | Berechtigung |
+|---|---|
+| `assistants:read` | Assistenten lesen. |
+| `assistants:write` | Assistenten erstellen und aktualisieren. |
+| `calls:read` | Anrufe, Aufzeichnungen und geplante Anrufe lesen. |
+| `calls:create` | Anrufe starten und planen sowie geplante Anrufe abbrechen. |
+| `campaigns:read` | Kampagnen und ihre Kontakte lesen. |
+| `campaigns:write` | Kampagnen erstellen und aktualisieren, Kampagnenkontakte verwalten und Kampagnenaktionen ausführen. |
+| `contacts:read` | Kontakte lesen. |
+| `contacts:write` | Kontakte erstellen, aktualisieren und löschen. |
+| `groups:read` | Gruppen und ihre Kontakte lesen. |
+| `groups:write` | Gruppen erstellen und ihre Kontakte verwalten. |
+| `messages:read` | Nachrichten lesen. |
+| `messages:send` | Nachrichten senden. |
+| `catalog:read` | Modelle und Stimmen lesen. |
+| `plans:read` | Pläne lesen. |
+| `plans:write` | Pläne als bereit markieren. |
+| `templates:read` | Vorlagen lesen. |

@@ -1,0 +1,381 @@
+---
+title: Modelle und Stimmen
+description: Listen Sie Sprachmodelle, Transcriber, Realtime-Modelle und Stimmen für die Konfiguration von Assistenten mit der öffentlichen Talkturo-API auf.
+---
+
+## Modell-API
+
+Der Modellkatalog ist statisch und unabhängig vom Workspace. Er enthält dieselben Anbieter und Modelle wie die Auswahllisten der Talkturo-App.
+
+### Modelle auflisten
+
+`GET /models` gibt die Kataloge für Sprachmodelle, Transcriber und Realtime-Modelle zurück. Der Endpunkt erfordert den Scope `catalog:read`.
+
+<Request tabs="cURL">
+
+```bash
+curl "https://app.talkturo.com/api/v1/models" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+Der folgende Ausschnitt zeigt die Realtime-Standardwerte.
+
+<Response tabs="200">
+
+```json
+{
+  "realtime": {
+    "default_provider": "openai",
+    "default_model_by_provider": {
+      "openai": "gpt-realtime",
+      "google": "gemini-2.5-flash-native-audio-latest",
+      "kugel": "fluid-1"
+    }
+  }
+}
+```
+
+</Response>
+
+Verwenden Sie Katalog-IDs, wenn Sie die Felder `provider`, `model`, `transcriptor_provider`, `transcriptor_model` und `realtime_voice` eines Assistenten konfigurieren. Setzen Sie für Sprach-zu-Sprach-Gespräche `is_realtime` und wählen Sie ein Realtime-`model`. Wählen Sie eine Stimme aus dem `voices`-Array dieses Modells.
+
+<Callout kind="alert">
+
+Ein falscher Anbieter oder ein falsches Modell lässt sich möglicherweise speichern, führt aber beim Start des Anrufs zu einem Fehler, sodass der Anrufende nur Stille hört. Prüfen Sie den Katalog, bevor Sie die Konfiguration eines Assistenten speichern.
+
+</Callout>
+
+<ResponseField name="llm" field-type="object">
+
+Katalog der Sprachmodelle.
+
+</ResponseField>
+
+<ResponseField name="llm.providers" field-type="array">
+
+Verfügbare Anbieter von Sprachmodellen.
+
+</ResponseField>
+
+<ResponseField name="llm.providers[].id">
+
+Anbieter-ID.
+
+</ResponseField>
+
+<ResponseField name="llm.providers[].label">
+
+Anzeigename des Anbieters.
+
+</ResponseField>
+
+<ResponseField name="llm.providers[].models" field-type="array">
+
+Beim Anbieter verfügbare Modelle.
+
+</ResponseField>
+
+<ResponseField name="llm.providers[].models[].id">
+
+Modell-ID.
+
+</ResponseField>
+
+<ResponseField name="llm.providers[].models[].label">
+
+Anzeigename des Modells.
+
+</ResponseField>
+
+<ResponseField name="llm.providers[].models[].tools" field-type="boolean">
+
+Gibt an, ob das Modell Tools aufrufen kann. Ein Modell mit `tools: false` kann ein Gespräch führen, aber keine Funktion ausführen.
+
+</ResponseField>
+
+<ResponseField name="transcriber" field-type="object">
+
+Katalog der Transcriber.
+
+</ResponseField>
+
+<ResponseField name="transcriber.default_provider">
+
+Standard-Anbieter-ID für Transcriber, `deepgram`.
+
+</ResponseField>
+
+<ResponseField name="transcriber.providers" field-type="array">
+
+Verfügbare Transcriber-Anbieter.
+
+</ResponseField>
+
+<ResponseField name="transcriber.providers[].id">
+
+Anbieter-ID.
+
+</ResponseField>
+
+<ResponseField name="transcriber.providers[].label">
+
+Anzeigename des Anbieters.
+
+</ResponseField>
+
+<ResponseField name="transcriber.providers[].models" field-type="array">
+
+Beim Anbieter verfügbare Modelle.
+
+</ResponseField>
+
+<ResponseField name="transcriber.providers[].models[].id">
+
+Modell-ID.
+
+</ResponseField>
+
+<ResponseField name="transcriber.providers[].models[].label">
+
+Anzeigename des Modells.
+
+</ResponseField>
+
+<ResponseField name="realtime" field-type="object">
+
+Katalog der Sprach-zu-Sprach-Modelle.
+
+</ResponseField>
+
+<ResponseField name="realtime.default_provider">
+
+Standard-Anbieter-ID für Realtime-Modelle, `openai`.
+
+</ResponseField>
+
+<ResponseField name="realtime.default_model_by_provider" field-type="object">
+
+Standard-ID des Realtime-Modells für jeden Anbieter.
+
+</ResponseField>
+
+<ResponseField name="realtime.providers" field-type="array">
+
+Verfügbare Realtime-Anbieter.
+
+</ResponseField>
+
+<ResponseField name="realtime.providers[].id">
+
+Anbieter-ID.
+
+</ResponseField>
+
+<ResponseField name="realtime.providers[].label">
+
+Anzeigename des Anbieters.
+
+</ResponseField>
+
+<ResponseField name="realtime.providers[].models" field-type="array">
+
+Beim Anbieter verfügbare Modelle.
+
+</ResponseField>
+
+<ResponseField name="realtime.providers[].models[].id">
+
+Modell-ID.
+
+</ResponseField>
+
+<ResponseField name="realtime.providers[].models[].label">
+
+Anzeigename des Modells.
+
+</ResponseField>
+
+<ResponseField name="realtime.providers[].models[].voices" field-type="array">
+
+Für das Modell verfügbare Stimmen.
+
+</ResponseField>
+
+<ResponseField name="realtime.providers[].models[].voices[].id">
+
+Stimmen-ID.
+
+</ResponseField>
+
+<ResponseField name="realtime.providers[].models[].voices[].label">
+
+Anzeigename der Stimme.
+
+</ResponseField>
+
+## Stimmen-API
+
+Listen Sie Systemstimmen und die eigenen geklonten Stimmen des Workspace auf. Stimmen anderer Workspaces werden nicht zurückgegeben.
+
+### Stimmen auflisten
+
+`GET /voices` gibt eine Seite mit Stimmen zurück. Der Endpunkt erfordert den Scope `catalog:read`.
+
+<Request tabs="cURL">
+
+```bash
+curl "https://app.talkturo.com/api/v1/voices?voice_type=cloned&limit=25" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+Ein Workspace ohne geklonte Stimmen gibt eine leere Seite zurück.
+
+<Response tabs="200">
+
+```json
+{
+  "data": [],
+  "next_cursor": null
+}
+```
+
+</Response>
+
+<ParamField query="provider" param-type="string">
+
+Filtert nach Anbieter. Maximal 64 Zeichen.
+
+</ParamField>
+
+<ParamField query="language" param-type="string">
+
+Filtert nach Sprache. Maximal 32 Zeichen.
+
+</ParamField>
+
+<ParamField query="voice_type" param-type="string" enum="system,cloned">
+
+Filtert nach Stimmentyp. Lassen Sie den Parameter weg, um sowohl Systemstimmen als auch geklonte Stimmen einzuschließen.
+
+</ParamField>
+
+<ParamField query="search" param-type="string">
+
+Durchsucht Stimmenamen ohne Beachtung der Groß- und Kleinschreibung. Maximal 200 Zeichen. Die Zeichen `%` und `_` werden als wörtliche Zeichen behandelt.
+
+</ParamField>
+
+<ParamField query="limit" param-type="integer">
+
+Maximale Anzahl der zurückgegebenen Stimmen, von 1 bis 100. Der Standardwert ist 25.
+
+</ParamField>
+
+<ParamField query="cursor" param-type="string">
+
+Cursor, den eine vorherige Anfrage in `next_cursor` zurückgegeben hat. Der Cursor ist eine opake base64url-Kodierung von `created_at|id`.
+
+</ParamField>
+
+<ResponseField name="data" field-type="array">
+
+Stimmen auf der aktuellen Seite. Stimmenfelder können `null` sein.
+
+</ResponseField>
+
+<ResponseField name="data[].id">
+
+ID des Stimmdatensatzes.
+
+</ResponseField>
+
+<ResponseField name="data[].voice_id">
+
+Stimmen-ID für das Feld `voice_id` eines Assistenten.
+
+</ResponseField>
+
+<ResponseField name="data[].provider">
+
+Anbieter der Stimme.
+
+</ResponseField>
+
+<ResponseField name="data[].name">
+
+Name der Stimme.
+
+</ResponseField>
+
+<ResponseField name="data[].description">
+
+Beschreibung der Stimme.
+
+</ResponseField>
+
+<ResponseField name="data[].language">
+
+Sprache der Stimme.
+
+</ResponseField>
+
+<ResponseField name="data[].preview_url">
+
+Vorschau-URL der Stimme.
+
+</ResponseField>
+
+<ResponseField name="data[].voice_model">
+
+Stimmenmodell.
+
+</ResponseField>
+
+<ResponseField name="data[].voice_type">
+
+`cloned` für eine eigene Aufnahme des Workspace, andernfalls `system`.
+
+</ResponseField>
+
+<ResponseField name="data[].own" field-type="boolean">
+
+Gibt an, ob die Stimme zum Workspace statt zum Katalog gehört.
+
+</ResponseField>
+
+<ResponseField name="data[].created_at">
+
+Erstellungszeitpunkt der Stimme.
+
+</ResponseField>
+
+<ResponseField name="next_cursor" field-type="string | null">
+
+Cursor für die nächste Seite oder `null`.
+
+</ResponseField>
+
+## Fehler
+
+Fehler verwenden ein `error`-Objekt mit `code`, `message`, `request_id` und `details`. Kataloganfragen werden protokolliert und unterliegen einem Anfragelimit.
+
+| HTTP-Status | Fehlercode | Endpunkt | Wann |
+|---|---|---|---|
+| 400 | `invalid_request` | Stimmen auflisten | Der Cursor wurde nicht von der API ausgegeben. Die Details nennen `cursor` mit dem Problem `This cursor is not one we issued.` |
+| 401 | `unauthorized` | Alle | Der API-Schlüssel fehlt oder ist ungültig. |
+| 403 | `missing_scope` | Alle | Dem Schlüssel fehlt `catalog:read`. |
+| 429 | `rate_limited` | Alle | Das stündliche Anfragelimit des Schlüssels ist ausgeschöpft. Die Antwort enthält `Retry-After`. |
+| 500 | `internal_error` | Stimmen auflisten | Die Stimmen konnten nicht gelesen werden. Versuchen Sie es erneut. |
+
+## Endpunktübersicht
+
+| Methode | Pfad | Scope | Zweck |
+|---|---|---|---|
+| GET | `/models` | `catalog:read` | Anbieter und Modelle für Sprachmodelle, Transcriber und Realtime-Modelle auflisten. |
+| GET | `/voices` | `catalog:read` | Systemstimmen und geklonte Stimmen des Workspace auflisten. |

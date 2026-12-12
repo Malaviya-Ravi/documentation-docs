@@ -1,0 +1,261 @@
+---
+title: Assistenten
+description: Listen, erstellen, lesen und aktualisieren Sie Talkturo-Assistenten über die öffentliche v1-API, einschließlich Filtern und Einstellungen.
+---
+
+## Assistentenverwaltung
+
+Verwalten Sie Assistenten im Workspace über die öffentliche API. GET-Anfragen erfordern den Scope `assistants:read`; POST- und PATCH-Anfragen erfordern `assistants:write`. Authentifizieren Sie sich mit einem Workspace-API-Schlüssel im `Authorization: Bearer`-Header.
+
+Antworten zu Assistenten enthalten den aktuellen Assistentendatensatz ohne ausgeblendete Felder. Die API gibt `webhook_secret` nie zurück, sondern stattdessen `webhook_secret_set`.
+
+<ResponseField name="webhook_secret_set" field-type="boolean">
+
+Gibt an, ob für den Assistenten ein Webhook-Secret gesetzt ist.
+
+</ResponseField>
+
+Die API blendet auch `livekit_inbound_trunk_id`, `livekit_outbound_trunk_id`, `livekit_dispatch_rule_id`, `telnyx_fqdn_connection_id`, `telephony_provider_account_id`, `whatsapp_code_call_until`, `is_public_demo`, `public_demo_description`, `public_demo_display_order`, `public_demo_icon`, `created_by`, `updated_by`, `inbound_company_id`, `current_prompt_version_id`, `cost`, `latency` und `knowledge_base` aus. Andere Spalten werden unverändert weitergegeben und nicht definierte Werte als `null` zurückgegeben.
+
+### Assistenten auflisten
+
+`GET /api/v1/assistants` gibt Assistenten im Workspace zurück, absteigend nach `created_at` sortiert, mit Null-Zeitstempeln am Ende und anschließend absteigend nach `id`.
+
+<Request tabs="cURL" default-tab="1">
+
+```bash
+curl -X GET "https://app.talkturo.com/api/v1/assistants?search=support&inbound_enabled=true&limit=25" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+<Response tabs="200" default-tab="1">
+
+```json
+{
+  "data": [],
+  "next_cursor": null
+}
+```
+
+</Response>
+
+#### Abfrageparameter
+
+<ParamField query="search" param-type="string">
+
+Filtert nach einer Teilzeichenfolge im Namen des Assistenten, ohne Groß- und Kleinschreibung zu unterscheiden. Die maximale Länge beträgt 200 Zeichen. Eine leere Zeichenfolge wendet keinen Filter an.
+
+</ParamField>
+
+<ParamField query="inbound_enabled" param-type="string" enum="true,false">
+
+Filtert danach, ob eingehende Anrufe aktiviert sind.
+
+</ParamField>
+
+<ParamField query="outbound_enabled" param-type="string" enum="true,false">
+
+Filtert danach, ob ausgehende Anrufe aktiviert sind.
+
+</ParamField>
+
+<ParamField query="limit" param-type="string">
+
+Maximale Anzahl der zurückzugebenden Assistenten. Der Standardwert ist 25 und der Höchstwert 100. Die API rundet numerische Werte ab und verwendet den Standardwert für nicht numerische Werte oder Werte unter 1.
+
+</ParamField>
+
+<ParamField query="cursor" param-type="string">
+
+Opaker Cursor, der von einer vorherigen Anfrage in `next_cursor` zurückgegeben wurde.
+
+</ParamField>
+
+#### Antwortfelder
+
+<ResponseField name="data" field-type="array">
+
+Assistentendatensätze der aktuellen Seite ohne ausgeblendete Felder.
+
+</ResponseField>
+
+<ResponseField name="next_cursor" field-type="string | null">
+
+Cursor für die nächste Seite oder `null` auf der letzten Seite.
+
+</ResponseField>
+
+Ein ungültiger Filter oder Cursor gibt `400 invalid_request` zurück. Eine fehlgeschlagene Abfrage gibt `500 internal_error` zurück.
+
+### Assistenten erstellen
+
+`POST /api/v1/assistants` erstellt einen Assistenten mit deaktivierten eingehenden und ausgehenden Anrufen. Der Antwort-Body enthält den Assistentendatensatz ohne ausgeblendete Felder.
+
+<Request tabs="cURL" default-tab="1">
+
+```bash
+curl -X POST "https://app.talkturo.com/api/v1/assistants" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Idempotency-Key: create-support-assistant-01" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{
+    "name": "Support assistant"
+  }'
+```
+
+</Request>
+
+Der Antwortstatus und der Location-Header lauten:
+
+<Response tabs="201" default-tab="1">
+
+```http
+HTTP/1.1 201 Created
+Location: /api/v1/assistants/9d12c4d8-4cbf-4a20-b8a2-4a3fe1d94b55
+```
+
+</Response>
+
+#### Header-Parameter
+
+<ParamField header="Idempotency-Key" param-type="string" required="true">
+
+Schlüssel zur Identifizierung der Anfrage. Verwenden Sie 1 bis 100 Buchstaben, Ziffern, Doppelpunkte, Unterstriche, Punkte oder Bindestriche. Eine Wiederholung einer abgeschlossenen Anfrage gibt die gespeicherte Antwort mit `Idempotent-Replayed: true` zurück.
+
+</ParamField>
+
+#### Body-Parameter
+
+<ParamField body="name" param-type="string" required="true">
+
+Name des Assistenten. Die Länge muss 1 bis 200 Zeichen betragen.
+
+</ParamField>
+
+<ParamField body="template_id" param-type="string" required="false">
+
+Vorlagenkennung mit bis zu 64 Zeichen. Die Kennung wird als Assistententyp gespeichert. Wenn sie fehlt, lautet der Typ `custom`.
+
+</ParamField>
+
+<ParamField body="group_id" param-type="string" required="false">
+
+UUID einer Gruppe im Workspace. Wenn sie fehlt, wird die Standardgruppe des Workspaces verwendet.
+
+</ParamField>
+
+Ungültige Body-Felder oder eine Gruppe außerhalb des Workspaces geben `400 invalid_request` zurück. Ein fehlendes Konto gibt `404 invalid_request` zurück und ein fehlgeschlagener Einfügevorgang `500 internal_error`. Idempotenzfehler sind unten aufgeführt.
+
+### Assistenten abrufen
+
+`GET /api/v1/assistants/{id}` gibt einen einzelnen Assistentendatensatz ohne ausgeblendete Felder zurück. Der Datensatz bildet den Antwort-Body und ist nicht in `data` verpackt.
+
+<Request tabs="cURL" default-tab="1">
+
+```bash
+curl -X GET "https://app.talkturo.com/api/v1/assistants/9d12c4d8-4cbf-4a20-b8a2-4a3fe1d94b55" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Accept: application/json"
+```
+
+</Request>
+
+Der Antwortstatus lautet:
+
+<Response tabs="200" default-tab="1">
+
+```http
+HTTP/1.1 200 OK
+```
+
+</Response>
+
+#### Pfadparameter
+
+<ParamField path="id" param-type="string" required="true">
+
+UUID des Assistenten.
+
+</ParamField>
+
+Eine ungültige UUID oder ein Assistent außerhalb des Workspaces gibt `404 not_found` zurück.
+
+### Assistenten aktualisieren
+
+`PATCH /api/v1/assistants/{id}` aktualisiert beschreibbare Einstellungen des Assistenten. Der Antwort-Body enthält den aktualisierten Assistentendatensatz ohne ausgeblendete Felder.
+
+<Request tabs="cURL" default-tab="1">
+
+```bash
+curl -X PATCH "https://app.talkturo.com/api/v1/assistants/9d12c4d8-4cbf-4a20-b8a2-4a3fe1d94b55" \
+  -H "Authorization: Bearer tk_test_example_9xmk7q2r" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{
+    "name": "Customer support assistant"
+  }'
+```
+
+</Request>
+
+Der Antwortstatus lautet:
+
+<Response tabs="200" default-tab="1">
+
+```http
+HTTP/1.1 200 OK
+```
+
+</Response>
+
+#### Pfadparameter
+
+<ParamField path="id" param-type="string" required="true">
+
+UUID des zu aktualisierenden Assistenten.
+
+</ParamField>
+
+#### Body-Parameter
+
+Senden Sie ein JSON-Objekt mit mindestens einer beschreibbaren Assistenteneinstellung. Die API verwirft `id`, `account_id`, `group_id`, `created_at`, `updated_at` und alle oben aufgeführten ausgeblendeten Felder ohne Hinweis. Sie entfernt auch `accountSlug` aus der Aktualisierung.
+
+<Callout kind="alert">
+
+Eine Aktualisierung ändert `webhook_secret` nicht. Eine Anfrage, die nur `webhook_secret` enthält, kann `200` zurückgeben, ohne das Secret zu ändern.
+
+</Callout>
+
+Die API validiert `realtime_options`, `transcriptor_options` und `voice_options` anhand der Anbieterregeln, wenn sie vorhanden sind. Eine Änderung an `system_prompt` erfasst eine Prompt-Version.
+
+Ein Body, der kein Objekt ist, ein Body ohne beschreibbare Einstellungen oder ungültige Anbieteroptionen geben `400 invalid_request` zurück. Eine ungültige UUID oder ein Assistent außerhalb des Workspaces gibt `404 not_found` zurück. Eine fehlgeschlagene Aktualisierung gibt `500 internal_error` zurück.
+
+## Fehler
+
+Fehler verwenden ein `error`-Objekt mit `code`, `message`, `request_id` und `details`. Validierungsdetails nennen das Feld und das Problem.
+
+| Status | Fehlercode | Bedingung |
+| --- | --- | --- |
+| 400 | `invalid_request` | Eine Abfrage, ein Body oder eine Einstellung besteht die Validierung nicht. |
+| 400 | `idempotency_key_required` | Bei einer POST-Anfrage fehlt der `Idempotency-Key` oder ist ungültig formatiert. |
+| 401 | `unauthorized` | Der Bearer-API-Schlüssel fehlt, ist ungültig, abgelaufen oder deaktiviert. |
+| 403 | `missing_scope` | Dem API-Schlüssel fehlt der erforderliche Scope. |
+| 404 | `not_found` | Die Assistenten-ID ist ungültig oder der Assistent befindet sich nicht im Workspace. |
+| 404 | `invalid_request` | Das Konto wird beim Erstellen des Assistenten nicht gefunden. |
+| 409 | `idempotency_key_reused` | Ein Idempotenzschlüssel wird mit einem anderen Body wiederverwendet. |
+| 409 | `conflict` | Eine Anfrage mit dem Idempotenzschlüssel läuft noch. |
+| 429 | `rate_limited` | Das stündliche Anfragelimit ist ausgeschöpft. Die Antwort enthält `Retry-After`. |
+| 500 | `internal_error` | Die Anfrage konnte nicht abgeschlossen werden. |
+
+## Endpunktübersicht
+
+| Methode | Endpunkt | Beschreibung |
+| --- | --- | --- |
+| GET | `/api/v1/assistants` | Assistenten im Workspace auflisten und filtern. |
+| POST | `/api/v1/assistants` | Einen Assistenten erstellen. |
+| GET | `/api/v1/assistants/{id}` | Einen Assistenten abrufen. |
+| PATCH | `/api/v1/assistants/{id}` | Einstellungen eines Assistenten aktualisieren. |

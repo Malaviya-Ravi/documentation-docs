@@ -1,0 +1,209 @@
+---
+title: Public API Overview
+description: Authenticate with a workspace API key and use Talkturo's public API conventions for scopes, pagination, rate limits, errors, and retries.
+---
+
+## Base URL
+
+Send public API requests to the production base URL:
+
+```text
+https://app.talkturo.com/api/v1
+```
+
+The `/api/v1` prefix identifies the public versioned API. Append an endpoint path to the base URL.
+
+## Authentication and scopes
+
+Authenticate requests with a workspace API key in the `Authorization` header. The key identifies the workspace for the request.
+
+<ParamField header="Authorization" param-type="string" required="true">
+
+Bearer workspace API key. Keys begin with `tk_live_` or `tk_test_`.
+
+</ParamField>
+
+Keys grant access through scopes. A key can have an exact scope, a prefix wildcard such as `calls:*`, or the `*` wildcard for all scopes. The [scope reference](#scope-reference) lists the available scopes.
+
+## Rate limits
+
+Rate limits use a fixed clock-hour window. The default is 1,000 requests per hour per key, and the maximum is 100,000 requests per hour.
+
+Responses include the following headers after the rate-limit check:
+
+<ResponseField name="X-RateLimit-Limit">
+
+The request limit for the current clock hour.
+
+</ResponseField>
+
+<ResponseField name="X-RateLimit-Remaining">
+
+The number of requests remaining in the current window.
+
+</ResponseField>
+
+<ResponseField name="X-RateLimit-Reset">
+
+The reset time as an ISO timestamp, for example `2026-12-12T15:00:00.000Z`. This value is not a number of seconds.
+
+</ResponseField>
+
+<ResponseField name="Retry-After">
+
+On a `429 rate_limited` response, the number of seconds to wait until the window resets.
+
+</ResponseField>
+
+Authentication and scope failures do not consume a rate-limit slot. Replayed requests do count toward the limit.
+
+## Pagination
+
+Paginated lists generally return a `data` array and a `next_cursor`. Pass the returned cursor back unchanged to request the next page. A `null` cursor indicates the last page.
+
+<ParamField query="limit" param-type="integer">
+
+Maximum number of results per page. The default is `25`, and the supported range is `1` to `100`.
+
+</ParamField>
+
+<ParamField query="cursor" param-type="string">
+
+Opaque cursor returned by the preceding page. The standard cursor is encoded as `base64url(created_at|id)`.
+
+</ParamField>
+
+<ResponseField name="data" field-type="array">
+
+Results for the current page.
+
+</ResponseField>
+
+<ResponseField name="next_cursor">
+
+Cursor for the next page, or `null` on the last page.
+
+</ResponseField>
+
+Some lists use a timestamp cursor or a different response shape and do not follow these pagination conventions. Limit validation also varies: some lists clamp values above `100` and use the default for values below `1`, while others return `400 invalid_request` for an out-of-range limit.
+
+## Idempotency
+
+Include an `Idempotency-Key` header on POST requests to identify the operation across retries.
+
+<ParamField header="Idempotency-Key" param-type="string" required="true">
+
+A value matching `^[A-Za-z0-9:_.-]{1,100}$`.
+
+</ParamField>
+
+For standard idempotency handling, retrying a completed request with the same key and body returns the stored status and body. The replay includes the following header:
+
+<ResponseField name="Idempotent-Replayed">
+
+Set to `true` when a stored response is replayed.
+
+</ResponseField>
+
+Reusing a key with a different body returns `409 idempotency_key_reused`. If a request with the same key and body is still running, a retry can return `409 conflict`.
+
+## Request IDs
+
+Responses include an `X-Request-Id` header containing `req_` followed by 32 hexadecimal characters. Standard error responses include the same value in `error.request_id`.
+
+<ResponseField name="X-Request-Id" param-type="string">
+
+Identifier for the request, such as `req_8f14e45fceea167a5a36dedd4bea2543`.
+
+</ResponseField>
+
+Signed recording-link responses are an exception and do not include this header.
+
+## Errors
+
+Standard errors use the envelope `{ error: { code, message, request_id, details } }`.
+
+<ResponseField name="error.code">
+
+Machine-readable error code.
+
+</ResponseField>
+
+<ResponseField name="error.message">
+
+Human-readable description of the error.
+
+</ResponseField>
+
+<ResponseField name="error.request_id">
+
+Request identifier corresponding to `X-Request-Id`.
+
+</ResponseField>
+
+<ResponseField name="error.details" field-type="array">
+
+Additional error details. Validation errors can include up to 20 objects containing `field` and `problem`.
+
+</ResponseField>
+
+Some responses use a different shape. Message refusals and delivery failures return `refusal` or `failure` objects. Errors from signed recording links do not include `request_id` or `details`.
+
+### Error codes and HTTP statuses
+
+| Code | HTTP status | Meaning |
+|---|---:|---|
+| `invalid_request` | 400 | The body or query is invalid. |
+| `idempotency_key_required` | 400 | The idempotency key is missing or invalid. |
+| `invalid_body` | 400 | Legacy code for an invalid body. |
+| `invalid_status` | 400 | Legacy code for an invalid status. |
+| `invalid_contact_id` | 400 | Legacy code for an invalid contact ID. |
+| `invalid_number` | 400 | Legacy code for an invalid number. |
+| `unauthorized` | 401 | Authentication failed. |
+| `invalid_signature` | 401 | A recording-link signature is invalid. |
+| `link_expired` | 401, 410 | A recording link has expired. Signed links return `401`; the legacy code catalog also lists `410`. |
+| `missing_scope` | 403 | The key lacks the required scope. |
+| `not_found` | 404 | The requested resource was not found in the workspace. |
+| `plan_not_found` | 404 | Legacy code for a missing plan. |
+| `assistant_not_found` | 404 | Legacy code for a missing assistant. |
+| `contact_not_found` | 404 | Legacy code for a missing contact. |
+| `call_not_found` | 404 | The call was not found. |
+| `message_not_found` | 404 | The message was not found. |
+| `recording_not_found` | 404 | The recording was not found. |
+| `conflict` | 409 | The request conflicts with an existing resource or an operation in progress. |
+| `idempotency_key_reused` | 409 | The idempotency key was used with a different body. |
+| `invalid_state` | 409, 422 | The operation is not allowed in the current state. |
+| `not_waiting` | 409 | Legacy code for a plan that is not waiting. |
+| `idempotency_conflict` | 409 | Legacy code for an idempotency conflict. |
+| `insufficient_credits` | 422 | The workspace has insufficient credit to dial. |
+| `verification_required` | 422 | The owner has not completed the identity check. |
+| `contact_blocked` | 422 | Legacy code for a blocked contact. |
+| `contact_has_no_phone` | 422 | Legacy code for a contact without a phone number. |
+| `no_whatsapp_number` | 422 | No WhatsApp number is available. |
+| `assistant_required` | 422 | An assistant is required. |
+| `rate_limited` | 429 | The hourly request limit was reached. |
+| `too_many_live_calls` | 429 | Legacy code for too many live calls. |
+| `internal_error` | 500 | An internal error occurred. Use the request ID when reporting the error. |
+| `dial_failed` | 502 | Legacy code for a failed dial. |
+| `recording_unavailable` | 503 | The recording is unavailable. |
+
+## Scope reference
+
+| Scope | Grants |
+|---|---|
+| `assistants:read` | Read assistants. |
+| `assistants:write` | Create and update assistants. |
+| `calls:read` | Read calls, recordings, and scheduled calls. |
+| `calls:create` | Place and schedule calls, and cancel scheduled calls. |
+| `campaigns:read` | Read campaigns and their contacts. |
+| `campaigns:write` | Create and update campaigns, manage campaign contacts, and run campaign actions. |
+| `contacts:read` | Read contacts. |
+| `contacts:write` | Create, update, and delete contacts. |
+| `groups:read` | Read groups and their contacts. |
+| `groups:write` | Create groups and manage their contacts. |
+| `messages:read` | Read messages. |
+| `messages:send` | Send messages. |
+| `catalog:read` | Read models and voices. |
+| `plans:read` | Read plans. |
+| `plans:write` | Mark plans as ready. |
+| `templates:read` | Read templates. |
